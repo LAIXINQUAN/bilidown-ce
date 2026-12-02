@@ -1,7 +1,7 @@
 ﻿; ============================================================
 ;  bilidown 安装程序（NSIS 3.x）
-;  编译：makensis /DAPP_VERSION=1.0.0 NanoBili.nsi
-;  产物：dist\NanoBili-<版本>-Setup.exe
+;  编译：makensis /DAPP_VERSION=1.0.0 bilidown.nsi
+;  产物：dist\bilidown-<版本>-Setup.exe
 ;
 ;  设计取舍：
 ;   - RequestExecutionLevel user → 装到 %LOCALAPPDATA%，全程不弹 UAC
@@ -14,11 +14,11 @@ Unicode true
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64
 
-!define APP_NAME      "bilidown"
+!define APP_NAME      "bilidown-ce"
 !define APP_EXE       "bilidown.exe"
 !define APP_PUBLISHER "LAQB"
 !define APP_URL       "https://github.com/LAIXINQUAN/bilidown-ce"
-!define APP_UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\bilidown"
+!define APP_UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\bilidown-ce"
 !define APP_CLASS     "BiliDownNativeWnd"          ; 与 shell.cpp 的 BD_WNDCLASS 一致
 !define APP_MUTEX     "bilidown-native-single-instance"
 
@@ -175,6 +175,26 @@ Function un.onInit
 FunctionEnd
 
 Section "Uninstall"
+  ; 上一次 1.0.0 的安装包误把文件装进了旧 Electron 版 bilidown 的目录，
+  ; 这里把那些残留一并清掉，免得用户机器上永远躺着一堆 2023 年的 dll。
+  Delete "$INSTDIR\resources.pak"
+  Delete "$INSTDIR\icudtl.dat"
+  Delete "$INSTDIR\d3dcompiler_47.dll"
+  Delete "$INSTDIR\vulkan-1.dll"
+  Delete "$INSTDIR\vk_swiftshader.dll"
+  Delete "$INSTDIR\vk_swiftshader_icd.json"
+  Delete "$INSTDIR\v8_context_snapshot.bin"
+  Delete "$INSTDIR\snapshot_blob.bin"
+  Delete "$INSTDIR\LICENSE.electron.txt"
+  Delete "$INSTDIR\LICENSES.chromium.html"
+  Delete "$INSTDIR\chrome_100_percent.pak"
+  Delete "$INSTDIR\chrome_200_percent.pak"
+  Delete "$INSTDIR\uninstallerIcon.ico"
+  Delete "$INSTDIR\libEGL.dll"
+  Delete "$INSTDIR\libGLESv2.dll"
+  Delete "$INSTDIR\ffmpeg.dll"
+  Delete "$INSTDIR\Uninstall bilidown.exe"
+  RMDir /r "$INSTDIR\resources"
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\bin\ffmpeg.exe"
   Delete "$INSTDIR\uninstall.exe"
