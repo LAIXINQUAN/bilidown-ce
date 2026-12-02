@@ -131,4 +131,4 @@ core ← bili ← dl ← ui ← app
 
 ## License
 
-尚未选定。在补上 LICENSE 之前，代码默认保留所有权利。
+[MIT](LICENSE) © 2026 LAQB (LAIXINQUAN)
