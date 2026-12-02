@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bilidown-ce — 原生 B 站视频下载器</title>
+<meta name="description" content="一个用 C++23 + Direct2D 手写界面的 B 站视频下载器。单文件 exe，1.8 MB，不需要 Electron、不需要 .NET。">
+<link rel="icon" href="img/icon.png">
+<style>
+  :root {
+    --ink:        #16181c;
+    --ink-2:      #4a4f57;
+    --ink-3:      #8b9199;
+    --line:       #e4e6e9;
+    --bg:         #fbfbfa;
+    --bg-2:       #f2f3f1;
+    --accent:     #33a06f;
+    --accent-dim: #2a8760;
+
+    --space-xs: 6px;
+    --space-sm: 12px;
+    --space-md: 20px;
+    --space-lg: 36px;
+    --space-xl: 64px;
+
+    --measure: 68ch;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.7 -apple-system, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  }
+
+  .wrap {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 0 var(--space-md);
+  }
+
+  a {
+    color: var(--ink);
+    text-decoration-color: var(--line);
+    text-underline-offset: 3px;
+  }
+  a:hover { text-decoration-color: var(--accent); }
+
+  /* ---------- 顶部 ---------- */
+
+  header {
+    padding: var(--space-xl) 0 var(--space-lg);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: var(--space-lg);
+  }
+  .brand img {
+    width: 26px;
+    height: 26px;
+    display: block;
+  }
+  .brand span {
+    font-size: 15px;
+    color: var(--ink-3);
+    letter-spacing: .02em;
+  }
+
+  h1 {
+    margin: 0 0 var(--space-sm);
+    font-size: 34px;
+    line-height: 1.3;
+    font-weight: 650;
+    letter-spacing: -.01em;
+  }
+
+  .lede {
+    margin: 0;
+    max-width: var(--measure);
+    font-size: 17px;
+    color: var(--ink-2);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-top: var(--space-lg);
+  }
+
+  .btn {
+    display: inline-block;
+    padding: 9px 18px;
+    border-radius: 7px;
+    font-size: 15px;
+    text-decoration: none;
+    border: 1px solid transparent;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--accent-dim); }
+  .btn-ghost {
+    border-color: var(--line);
+    color: var(--ink-2);
+    background: #fff;
+  }
+  .btn-ghost:hover { border-color: var(--ink-3); }
+
+  .meta {
+    font-size: 13.5px;
+    color: var(--ink-3);
+  }
+
+  /* ---------- 截图 ---------- */
+
+  figure {
+    margin: var(--space-xl) 0;
+  }
+  figure img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+  }
+  figcaption {
+    margin-top: var(--space-sm);
+    font-size: 13.5px;
+    color: var(--ink-3);
+  }
+
+  /* ---------- 正文 ---------- */
+
+  section {
+    padding: var(--space-xl) 0;
+    border-top: 1px solid var(--line);
+  }
+  section:first-of-type { border-top: 0; }
+
+  h2 {
+    margin: 0 0 var(--space-md);
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  p { max-width: var(--measure); margin: 0 0 var(--space-md); }
+
+  dl {
+    margin: 0;
+    max-width: var(--measure);
+  }
+  dt {
+    font-weight: 600;
+    font-size: 15px;
+    margin-top: var(--space-md);
+  }
+  dt:first-child { margin-top: 0; }
+  dd {
+    margin: 2px 0 0;
+    color: var(--ink-2);
+    font-size: 15px;
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 1.15em;
+    max-width: var(--measure);
+    color: var(--ink-2);
+  }
+  li { margin-bottom: var(--space-xs); }
+
+  code {
+    font-family: "Cascadia Mono", "SF Mono", Consolas, monospace;
+    font-size: .89em;
+    background: var(--bg-2);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  pre {
+    margin: var(--space-md) 0;
+    padding: var(--space-sm) 16px;
+    background: var(--bg-2);
+    border-radius: 7px;
+    overflow-x: auto;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  pre code { background: none; padding: 0; font-size: inherit; }
+
+  .note {
+    max-width: var(--measure);
+    padding-left: 14px;
+    border-left: 2px solid var(--accent);
+    color: var(--ink-2);
+    font-size: 15px;
+  }
+
+  /* ---------- 页脚 ---------- */
+
+  footer {
+    padding: var(--space-lg) 0 var(--space-xl);
+    border-top: 1px solid var(--line);
+    font-size: 13.5px;
+    color: var(--ink-3);
+  }
+  footer p { margin: 0 0 var(--space-xs); }
+  footer a { color: var(--ink-3); }
+
+  @media (max-width: 560px) {
+    h1 { font-size: 27px; }
+    :root { --space-xl: 44px; --space-lg: 26px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <img src="img/icon.png" alt="">
+      <span>bilidown-ce</span>
+    </div>
+
+    <h1>把想留的 B 站视频，存到本地。</h1>
+
+    <p class="lede">
+      Windows 上的原生下载器。解析链接、选画质、下分片、混流，一条链路在本地跑完。
+      没有 Electron，没有 .NET 运行时，编译出来是一个 1.8 MB 的 exe。
+    </p>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/LAIXINQUAN/bilidown-ce/releases">下载安装包</a>
+      <a class="btn btn-ghost" href="https://github.com/LAIXINQUAN/bilidown-ce">源代码</a>
+      <span class="meta">Windows 10 1809+ / 11 · MIT</span>
+    </div>
+  </header>
+
+  <figure>
+    <img src="img/app.png" alt="bilidown-ce 主界面：解析链接后的视频卡片">
+    <figcaption>解析完成后直接在卡片上选画质和音质，不用跳页。</figcaption>
+  </figure>
+
+  <section>
+    <h2>能做什么</h2>
+
+    <dl>
+      <dt>解析</dt>
+      <dd>
+        粘贴 BV 号、av 号、<code>b23.tv</code> 短链或带分P参数的完整链接都行。
+        窗口切回来时会读一眼剪贴板，剪贴板里有链接就自动填上。
+        合集和多分P会展开成选集，勾哪几集下哪几集。
+      </dd>
+
+      <dt>下载</dt>
+      <dd>
+        DASH 的音轨和视频轨分开拉，下完交给 ffmpeg 混成 mp4。也可以只取音轨转 mp3。
+        画质从 8K 到 360P 共 11 档，音质 192K / 132K / 64K。
+        断点续传、暂停继续、失败重试、并发数和单任务连接数都能调。
+      </dd>
+
+      <dt>附带产物</dt>
+      <dd>
+        封面原图、弹幕（xml 或直接能挂播放器的 ass）、CC 字幕（srt / ass / xml，可多语言同时出）、
+        给 Emby、Jellyfin 用的 nfo。都可以下完之后单独补，不用重新下一遍。
+      </dd>
+
+      <dt>其他</dt>
+      <dd>
+        扫码登录解锁 1080P 及以上、深色主题、任务列表关掉再开还在。
+        下载目录里已有同名文件时会自己加后缀，不会把上一个覆盖掉。
+      </dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>界面是手写的</h2>
+
+    <p>
+      窗口里的每个像素都由 Direct2D 直接画：滚动条、勾选框、下拉框、悬浮气泡、
+      进度条，没有一行业务 UI 来自第三方框架。所以程序体积以 MB 计而不是以百 MB 计，
+      启动没有白屏，缩放到 200% 也不糊。
+    </p>
+
+    <pre><code>src/core/   http · json · settings · qr · crash · update
+src/bili/   wbi 签名 · 接口封装 · 数据结构
+src/dl/     分片调度 · 断点续传 · ffmpeg 子进程 · 周边产物
+src/ui/     d2d · 自绘控件 · 页面 · 托盘</code></pre>
+
+    <p>
+      依赖方向单向：<code>core ← bili ← dl ← ui ← app</code>。
+      线程只有两条 —— UI 单线程跑消息循环，网络和 ffmpeg 在后台，回 UI 统一走一个投递队列。
+    </p>
+  </section>
+
+  <section>
+    <h2>几件说清楚的事</h2>
+
+    <ul>
+      <li>只访问 <code>api.bilibili.com</code>、<code>passport.bilibili.com</code> 和视频 CDN。没有统计、没有埋点、没有崩溃上报。</li>
+      <li>登录 Cookie 明文存在 <code>%APPDATA%\bilidown-native\settings.json</code>，和浏览器里登录是一个量级的东西。共用电脑上自己注意。</li>
+      <li>大会员画质按账号本身权益判定，程序不绕过。</li>
+      <li>只对你有权访问、且允许保存的内容使用。</li>
+      <li>仅 Windows。跨平台要重写整个 ui 层，短期没计划。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>从源码构建</h2>
+
+    <p>需要 clang++ 17 及以上、UCRT 目标。工具链用 llvm-mingw 或 LLVM 官方 Windows 包都行。</p>
+
+    <pre><code>build.bat</code></pre>
+
+    <p>
+      脚本递归扫 <code>src/**/*.cpp</code> 生成响应文件再一次性喂给编译器，新增源文件不用改脚本。
+      编译器路径在脚本顶部的 <code>LLVM</code> 变量里。
+    </p>
+
+    <p class="note">
+      混流和转 mp3 需要 ffmpeg，放在 exe 同目录的 <code>bin\</code> 下即可。
+      找不到也能用，只是涉及混流时会明确报错，不会静默失败。
+    </p>
+  </section>
+
+  <footer>
+    <p>MIT 许可 · 维护者 LAQB</p>
+    <p>
+      由 <a href="https://github.com/iuroc/bilidown">bilidown</a> 原项目重构迭代而来，非原作者。
+      与哔哩哔哩官方无关，仅供学习交流。
+    </p>
+    <p><a href="https://github.com/LAIXINQUAN/bilidown-ce">github.com/LAIXINQUAN/bilidown-ce</a></p>
+  </footer>
+
+</div>
+
+</body>
+</html>

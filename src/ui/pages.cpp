@@ -1099,7 +1099,8 @@ void drawSettingPage(PageContext& ctx) {
         std::wstring ver = L"版本 " + u82ws(BD_VERSION) + L" (native)";
         textFit(g, ver, R(x0, y, cw - 110.0f, 20.0f), inf, theme::c(pal.textMuted));
 
-        // 检查更新：原版走 zhouql.vip 的 latest.yml，这里只提示不自动装
+        // 检查更新：走 GitHub 的 releases/latest（仓库见 core/update.cpp），
+        // 只提示不自动下载安装。
         RectF updR = R(x0 + cw - 104.0f, y - 3.0f, 104.0f, 24.0f);
         if (smallBtn(ui, g, updR, st.updChecking ? L"检查中…" : L"检查更新",
                      !st.updChecking)) {
@@ -1115,8 +1116,15 @@ void drawSettingPage(PageContext& ctx) {
                 theme::c(pal.textMuted));
 
         if (!st.updTip.empty()) {
-            textFit(g, st.updTip, R(x0, y + 60.0f, cw, 20.0f), inf,
+            textFit(g, st.updTip, R(x0, y + 60.0f, cw - 92.0f, 20.0f), inf,
                     st.updNewer ? theme::c(theme::ACCENT) : theme::c(pal.textMuted));
+            // 有新版本时给一个直达发布页的入口
+            if (st.updNewer && !st.updUrl.empty()) {
+                RectF goR = R(x0 + cw - 84.0f, y + 58.0f, 84.0f, 22.0f);
+                if (smallBtn(ui, g, goR, L"打开下载页", true)) {
+                    ctx.shell.openUrl(st.updUrl);
+                }
+            }
         }
     }
 

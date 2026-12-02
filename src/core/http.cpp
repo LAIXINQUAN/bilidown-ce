@@ -409,8 +409,7 @@ HttpResponse httpPerform(const HttpRequest& req) {
         return resp;
     }
 
-    const int tResolve = (timeout / 4) > 0 ? timeout / 4 : 1;
-    const int tConnect = (timeout / 2) > 0 ? timeout / 2 : 1;
+    const int tResolve = (timeout / 4) > 0 ? timeout / 4 : 1;    const int tConnect = (timeout / 2) > 0 ? timeout / 2 : 1;
     ::WinHttpSetTimeouts(session.get(), tResolve, tConnect, timeout, timeout);
     {
         // WinHTTP 默认连接重试 3 次，会把 connect 超时放大成 4 倍；
@@ -469,6 +468,13 @@ HttpResponse httpPerform(const HttpRequest& req) {
             DWORD never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
             if (!::WinHttpSetOption(request.get(), WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof(never)))
                 ::WinHttpSetOption(session.get(), WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof(never));
+        }
+
+        {
+            // 关掉 WinHTTP 自带的 cookie 容器：Cookie 由我们自己统一管，
+            // 不需要它把 Set-Cookie 吞进会话里。
+            DWORD f = WINHTTP_DISABLE_COOKIES;
+            ::WinHttpSetOption(session.get(), WINHTTP_OPTION_DISABLE_FEATURE, &f, sizeof(f));
         }
 
         {

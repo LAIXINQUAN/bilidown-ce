@@ -3,17 +3,17 @@
 
 namespace bd {
 
-// 版本检查。原版走 https://zhouql.vip/bdupdate/win32/latest.yml（generic 更新源），
-// 内容形如：
-//     version: 1.4.0
-//     path: bilidown Setup 1.4.0.exe
-//     updateDesc: 修复了 xxx
-// 这里只做「发现新版本并提示」，不做静默下载安装 —— 原生版没有 NSIS 安装器，
-// 自己替换 exe 更安全可控。
+// 版本检查。默认源是 GitHub 仓库的 releases/latest：
+//     https://api.github.com/repos/LAIXINQUAN/bilidown-ce/releases/latest
+// 返回 {"tag_name":"v1.0.7","name":"...","body":"...","html_url":"..."}；
+// 还没发过 release 时该地址 404，会自动退到 /tags 取最新 tag。
+// 也兼容旧的 generic 源（latest.yml，含 version/updateDesc 行）。
+// 只做「发现新版本并提示」，不做静默下载安装。
 struct UpdateInfo {
     bool        ok = false;          // 请求成功且解析出 serverVersion
     std::string serverVersion;       // 远端版本号
-    std::string notes;               // updateDesc 那一行
+    std::string notes;               // 发布说明（已压成一行）
+    std::string url;                 // 发布页地址（GitHub release 才有）
     std::string error;               // 失败原因
     bool newerThan(const char* current) const;
 };

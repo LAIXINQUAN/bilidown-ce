@@ -24,6 +24,7 @@
 #include "bili/wbi.h"
 #include "core/http.h"
 #include "core/json.h"
+#include "core/log.h"
 #include "core/str.h"
 
 namespace bd {
@@ -107,11 +108,15 @@ struct RawResp {
     int         code        = -1;
     std::string message;
     JsonPtr     root;
+    // 响应头原样保留。扫码登录的凭据除了可能出现在 data.url 里，也一定会以
+    // Set-Cookie 的形式下发；data.url 为空时就只能从这里取。
+    std::vector<std::pair<std::string, std::string>> headers;
 };
 
 RawResp httpJsonGet(const std::string& fullUrl, const std::string& cookie) {
     RawResp rr;
     HttpResponse res = getWith(fullUrl, cookie);
+    rr.headers = res.headers;
     if (res.body.empty()) {
         rr.message = res.error.empty() ? "空响应" : res.error;
         return rr;
@@ -427,8 +432,72 @@ std::string cookieFromLoginUrl(const std::string& url) {
     return cookie;
 }
 
-VideoInfo loadVideoInfo(const std::string& bvid, int64_t aid) {
-    VideoInfo vi;
+// 从一组 Set-Cookie 响应头里拼出 cookie 串。
+// poll 接口下发的 SESSDATA / bili_jct / DedeUserID 等都在这里，data.url 为空时用它兜底。
+// 每个 Set-Cookie 形如 "SESSDATA=xxx; Path=/; Domain=.bilibili.com; HttpOnly"，取第一段。
+std::string cookieFromSetCookie(const std::vector<std::pair<std::string, std::string>>& headers) {
+    static const char* kKeys[] = {"SESSDATA", "bili_jct", "DedeUserID", "DedeUserID__ckMd5", "sid"};
+    std::vector<std::pair<std::string, std::string>> got;   // key -> value
+
+    for (const auto& kv : headers) {
+        if (lowerAscii(kv.first) != "set-cookie") continue;
+        const std::string& line = kv.second;
+        const size_t semi = line.find(';');
+        const std::string pair = trim(std::string_view(line).substr(0, semi));
+        const size_t eq = pair.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string name  = pair.substr(0, eq);
+        const std::string value = pair.substr(eq + 1);
+        if (name.empty() || value.empty()) continue;
+        for (const char* key : kKeys) {
+            if (name == key) { got.emplace_back(name, value); break; }
+        }
+    }
+
+    // 按 kKeys 的顺序输出，和 cookieFromLoginUrl 保持一致
+    std::string cookie;
+    for (const char* key : kKeys) {
+        for (const auto& kv : got) {
+            if (kv.first != key) continue;
+            if (!cookie.empty()) cookie += "; ";
+            cookie += kv.first;
+            cookie += "=";
+            cookie += kv.second;
+            break;
+        }
+    }
+    return cookie;
+}
+
+// 访问 crossDomain 中转地址，从它返回的 3xx 响应头里取 Set-Cookie。
+//
+// B站现在的扫码登录是两步：poll 返回 code=0 时，data.url 指向的是一个
+// passport.biligame.com/x/passport-login/web/crossDomain?ticket=...&gourl=... 的
+// 中转地址，**真正的 SESSDATA / bili_jct / DedeUserID 只出现在访问该地址时第一跳
+// 响应的 Set-Cookie 里**。所以必须：
+//   1) 显式带 Referer: https://www.bilibili.com（缺失时服务器返回空 302，无 Cookie）
+//   2) 禁止自动跟随重定向（跟随到末尾时第一跳的头已经丢了）
+std::string cookieFromCrossDomain(const std::string& crossUrl) {
+    if (crossUrl.empty()) return {};
+
+    HttpRequest req;
+    req.method         = "GET";
+    req.url            = crossUrl;
+    req.followRedirect = false;          // 关键：第一跳才有 Cookie
+    req.timeoutMs      = 20000;
+    req.headers.emplace_back("Referer", std::string(kReferer));
+    req.headers.emplace_back("Origin", std::string(kReferer));
+    req.headers.emplace_back("User-Agent", std::string(kUserAgent));
+    req.headers.emplace_back("Accept", "application/json, text/plain, */*");
+
+    HttpResponse res = httpPerform(req);
+    std::string cookie = cookieFromSetCookie(res.headers);
+    logf("[login] crossDomain status=%d headers=%zu cookieLen=%zu err=%s", res.status,
+         res.headers.size(), cookie.size(), res.error.c_str());
+    return cookie;
+}
+
+VideoInfo loadVideoInfo(const std::string& bvid, int64_t aid) {    VideoInfo vi;
     std::vector<std::pair<std::string, std::string>> params;
     if (!bvid.empty()) params.emplace_back("bvid", bvid);
     else               params.emplace_back("aid", std::to_string(aid));
@@ -839,7 +908,9 @@ UserNav getUserNav(const std::string& cookie) {
 
 QrLogin qrGenerate() {
     QrLogin q;
-    RawResp raw = httpJsonGet(std::string(kPassport) + "/x/passport-login/web/qrcode/generate", cookieOf({}));
+    RawResp raw = httpJsonGet(std::string(kPassport) +
+                                  "/x/passport-login/web/qrcode/generate?source=main-fe-header",
+                              cookieOf({}));
     if (!raw.root) {
         q.error = raw.message.empty() ? "二维码生成请求失败" : raw.message;
         return q;
@@ -873,16 +944,40 @@ QrPollResult qrPoll(const std::string& qrcodeKey) {
         return p;
     }
 
+    // code 必须有：intAt 缺省 0 会和「登录成功」的 0 混为一谈，字段丢了就会被
+    // 当成扫码成功、然后拿一个空 cookie 去覆盖本地登录态。缺字段按失败处理。
+    if (!data->has("code")) {
+        p.code  = -1;
+        p.error = "poll 响应缺少 data.code";
+        return p;
+    }
     p.code         = (int)intAt(data, "code");
     p.message      = strAt(data, "message");
     p.refreshToken = strAt(data, "refresh_token");
     p.timestamp    = std::to_string(intAt(data, "timestamp"));
 
-    // 成功时 data.url 形如 https://...?SESSDATA=xxx&bili_jct=yyy&...
+    // B站把「发 Cookie」拆成了两步：
+    //   1) poll 返回 code=0，data.url 是一个 crossDomain 中转地址（可能为空）
+    //   2) 访问该地址，第一跳 3xx 的 Set-Cookie 里才有 SESSDATA 等真正的凭据
+    // 两条路都试，谁能拿到用谁。
     if (p.code == 0) {
         const std::string back = strAt(data, "url");
-        if (!back.empty()) p.cookie = cookieFromLoginUrl(back);
+        if (!back.empty()) {
+            // 少数情况下 data.url 直接带着 query 形式的凭据（老接口）
+            p.cookie = cookieFromLoginUrl(back);
+            if (p.cookie.empty()) p.cookie = cookieFromCrossDomain(back);
+        }
+        // data.url 为空时，退一步看 poll 本身的响应头
+        if (p.cookie.empty()) p.cookie = cookieFromSetCookie(raw.headers);
+
+        logf("[login] code=0 urlLen=%zu cookieLen=%zu", back.size(), p.cookie.size());
+
+        if (p.cookie.empty()) {
+            p.code  = -1;
+            p.error = "登录成功但没取到 Cookie";
+        }
     }
+    logf("[login] poll code=%d msg=%s cookieLen=%zu", p.code, p.message.c_str(), p.cookie.size());
     return p;
 }
 

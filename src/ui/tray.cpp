@@ -44,7 +44,7 @@ bool Tray::install(HWND owner, HINSTANCE hinst) {
     nid_.uFlags           = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     nid_.uCallbackMessage = kTrayMsg;
     nid_.hIcon            = icon;
-    wcsncpy_s(nid_.szTip, L"bilidown", _TRUNCATE);
+    wcsncpy_s(nid_.szTip, L"bilidown-ce", _TRUNCATE);
 
     if (!Shell_NotifyIconW(NIM_ADD, &nid_)) {
         DWORD e = GetLastError();

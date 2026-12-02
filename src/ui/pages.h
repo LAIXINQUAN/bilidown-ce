@@ -98,10 +98,15 @@ struct AppState {
     // 关于弹窗（托盘「关于」/ 任意位置触发）
     bool aboutOpen = false;
 
+    // 首屏许可协议。eulaScroll 是正文滚动量（条款长，得能翻）。
+    bool  eulaOpen = false;
+    float eulaScroll = 0.0f;
+
     // 检查更新（设置页信息区）
     bool updChecking = false;
     bool updNewer = false;
     std::wstring updTip;
+    std::wstring updUrl;         // 新版本发布页（GitHub release），空则不显示按钮
 
     void toast(std::wstring msg, double seconds = 2.5) {
         toastText = std::move(msg);
@@ -159,5 +164,12 @@ void drawAboutDialog(PageContext& ctx);
 // 批量面板：对「待下载」里勾选的任务统一改画质/音质、或追加下载项。
 // 同样画在 render() 最上层（在 comboPopups 之后）。
 void drawBatchDialog(PageContext& ctx);
+
+// 首屏许可协议。返回 true 表示这一帧用户点了「同意」（调用方负责落盘 +
+// 放行）；条款正文在 euladlg.cpp 里，改条款就把 kEulaVersion 加一。
+//
+// 这个对话框是**阻断式**的：画在最上层，不接受遮罩点击关闭，右上角没有叉，
+// 只有「同意并继续」和「退出」两个出口。
+bool drawEulaDialog(PageContext& ctx);
 
 } // namespace bd

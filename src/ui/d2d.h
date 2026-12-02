@@ -45,6 +45,9 @@ public:
 
     // 圆角图片（本地文件）
     ID2D1Bitmap* loadImage(const std::wstring& path);
+    // 从 exe 内嵌资源取图（app.rc 里的 ICON），name 是资源名，例如 L"IDI_APP"。
+    // 和 loadImage 共用一份缓存，失败也缓存，不反复解码。
+    ID2D1Bitmap* loadImageFromResource(const wchar_t* name);
     void drawImage(ID2D1Bitmap* bmp, const RectF& r, float radius = 0, float opacity = 1.0f);
 
     // 裁剪 / 变换

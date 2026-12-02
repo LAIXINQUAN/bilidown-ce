@@ -464,6 +464,58 @@ ID2D1Bitmap* Graphics::loadImage(const std::wstring& path) {
     return bmp;
 }
 
+// 从 exe 内嵌 ICON 资源取一张 HICON，转成 D2D 位图。窗口图标和标题栏共用。
+ID2D1Bitmap* Graphics::loadImageFromResource(const wchar_t* name) {
+    if (!rt_ || !name || !*name) return nullptr;
+    if (!cache_) cache_ = std::make_unique<Cache>();
+
+    // 缓存键加前缀，免得和同名文件路径撞上
+    std::wstring key = L"::res::";
+    key += name;
+    auto it = cache_->imgs.find(key);
+    if (it != cache_->imgs.end()) return it->second;
+
+    cache_->imgs.emplace(key, nullptr);          // 占位，失败不反复试
+
+    HICON icon = (HICON)LoadImageW(GetModuleHandleW(nullptr), name, IMAGE_ICON,
+                                   0, 0, LR_DEFAULTSIZE);
+    if (!icon) {
+        logf("[d2d] loadImageFromResource: LoadImageW(%ls) failed err=%lu", name, GetLastError());
+        return nullptr;
+    }
+
+    if (!cache_->wic) {
+        CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                         IID_PPV_ARGS(&cache_->wic));
+        if (!cache_->wic) { DestroyIcon(icon); return nullptr; }
+    }
+
+    ID2D1Bitmap* bmp = nullptr;
+    IWICBitmap* wicBmp = nullptr;
+    IWICFormatConverter* conv = nullptr;
+    HRESULT hr = cache_->wic->CreateBitmapFromHICON(icon, &wicBmp);
+    if (SUCCEEDED(hr) && wicBmp) {
+        // D2D 只吃预乘 alpha；HICON 转出来是直通 alpha，直接建位图会 0x88982f80
+        hr = cache_->wic->CreateFormatConverter(&conv);
+        if (SUCCEEDED(hr) && conv) {
+            hr = conv->Initialize(wicBmp, GUID_WICPixelFormat32bppPBGRA,
+                                  WICBitmapDitherTypeNone, nullptr, 0.0f,
+                                  WICBitmapPaletteTypeMedianCut);
+        }
+        if (SUCCEEDED(hr) && conv) hr = rt_->CreateBitmapFromWicBitmap(conv, nullptr, &bmp);
+    }
+    if (conv)   conv->Release();
+    if (wicBmp) wicBmp->Release();
+    DestroyIcon(icon);
+
+    if (FAILED(hr)) {
+        logf("[d2d] loadImageFromResource: convert failed hr=0x%08lx", (unsigned long)hr);
+        bmp = nullptr;
+    }
+    cache_->imgs[key] = bmp;
+    return bmp;
+}
+
 void Graphics::drawImage(ID2D1Bitmap* bmp, const RectF& r, float radius, float opacity) {
     if (!rt_ || !bmp || r.w <= 0 || r.h <= 0) return;
     if (opacity <= 0.001f) return;

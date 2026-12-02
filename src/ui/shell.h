@@ -82,6 +82,10 @@ private:
     InputState in_;
     bool dirty_ = true;
     bool running_ = true;
+    // 重入保护：ShellExecuteW / MessageBoxW 这类调用会同步泵消息，嵌套进 WM_PAINT，
+    // 而本帧的 mouseReleased 还没被 clearFrameInput 清掉，会让同一个点击命中多次
+    // （表现：点一次按钮弹出 2~3 个网页）。render 进门先看这个标志。
+    bool inRender_ = false;
     bool allowClose_ = false;                    // false 时 WM_CLOSE 只隐藏到托盘
     float dpi_ = 1.0f;
     float scrollSearch_ = 0, scrollDownload_ = 0, scrollSetting_ = 0;
@@ -104,6 +108,10 @@ private:
     // 任务列表落盘节流
     double   lastSaveMs_ = 0.0;
     uint64_t saveSig_ = 0;       // 任务数 + Done 数 + 各 id 的 state 求和
+
+    // 更新检查节流：按钮可能在一帧内被重复命中（immediate-mode 不消费输入），
+    // 光靠 updChecking 闸门挡不住「请求已返回、标记已落」之后的连点。
+    double lastUpdStart_ = -100.0;
 
     // 拖拽移动窗口
     bool  dragging_ = false;

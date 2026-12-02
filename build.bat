@@ -10,6 +10,7 @@ if "%ROOT:~-1%"=="\" set ROOT=%ROOT:~0,-1%
 
 set LLVM=E:\bilidown-re\toolchain\llvm\llvm-mingw-20261117-ucrt-x86_64\bin
 set CXX=%LLVM%\clang++.exe
+set RC=%LLVM%\windres.exe
 set OUT=%ROOT%\build\out
 set SRC=%ROOT%\src
 
@@ -29,6 +30,21 @@ set LDFLAGS=-static -static-libgcc -Wl,--stack,4194304 -lole32 -loleaut32 -luuid
 
 taskkill /f /im bilidown.exe >nul 2>&1
 
+rem Resource compile: app.rc only carries the window/tray icon (IDI_APP).
+rem It is compiled from the repo root so the ICON path inside the .rc
+rem ("assets/app.ico") resolves without depending on windres' cwd quirks.
+set RES=%OUT%\app.res.o
+if exist "%RC%" (
+  "%RC%" --input="%SRC%\app\app.rc" --output="%RES%" --output-format=coff -I"%SRC%" 2>&1
+  if errorlevel 1 (
+    echo [ERROR] resource compile failed
+    exit /b 1
+  )
+) else (
+  echo [WARN] windres not found, building without icon
+  set RES=
+)
+
 rem The response file lists one source per line with / separators and no
 rem quotes: inside an rsp file clang treats backslash as an escape, so a
 rem quoted Windows path would lose its separators and no source would load.
@@ -40,7 +56,7 @@ for /r "%SRC%" %%F in (*.cpp) do (
   >>"%RSP%" echo !P!
 )
 
-"%CXX%" %FLAGS% -I"%SRC%" @"%RSP%" -o "%OUT%\bilidown.exe" %LDFLAGS% 2>&1
+"%CXX%" %FLAGS% -I"%SRC%" @"%RSP%" "%RES%" -o "%OUT%\bilidown.exe" %LDFLAGS% 2>&1
 if errorlevel 1 (
   echo [BUILD FAILED]
   exit /b 1

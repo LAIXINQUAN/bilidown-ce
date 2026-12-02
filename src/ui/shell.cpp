@@ -34,6 +34,25 @@ static constexpr float kBarH      = 28.0f;   // --app-bar-height
 static constexpr float kMenuBtn   = 34.0f;   // --app-left-menu-active-width/height
 static constexpr float kMenuRadius= 6.5f;
 
+// 从 "SESSDATA=xxx; DedeUserID=123; ..." 里取某个键的值。
+// 按 "key=" 逐段精确匹配：直接 find("DedeUserID=") 会先命中 DedeUserID__ckMd5，
+// 取到的就是校验值而不是 uid。
+static std::string cookieValueOf(const std::string& cookie, const char* key) {
+    const std::string want(key);
+    size_t pos = 0;
+    while (pos < cookie.size()) {
+        size_t end = cookie.find(';', pos);
+        if (end == std::string::npos) end = cookie.size();
+        std::string seg = cookie.substr(pos, end - pos);
+        // 去掉段首空白（"; " 拼接时第二段起带一个空格）
+        size_t s = 0;
+        while (s < seg.size() && (seg[s] == ' ' || seg[s] == '\t')) ++s;
+        if (seg.compare(s, want.size() + 1, want + "=") == 0) return seg.substr(s + want.size() + 1);
+        pos = end + 1;
+    }
+    return {};
+}
+
 RectF Shell::titleBarRect() const { return R(kMenuW, 0, (float)gfx_.width() - kMenuW, kBarH); }
 RectF Shell::menuRect()     const { return R(0, 0, kMenuW, (float)gfx_.height()); }
 RectF Shell::bodyRect()     const {
@@ -85,7 +104,7 @@ bool Shell::create(HINSTANCE hinst, int nCmdShow) {
     if (x < -10000 || y < -10000) { x = CW_USEDEFAULT; y = CW_USEDEFAULT; }
 
     hwnd_ = CreateWindowExW(
-        0, BD_WNDCLASS, L"bilidown",
+        0, BD_WNDCLASS, L"bilidown-ce",
         WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_CLIPCHILDREN,
         x, y, w, h, nullptr, nullptr, hinst, this);
 
@@ -121,6 +140,11 @@ bool Shell::create(HINSTANCE hinst, int nCmdShow) {
     }
     st_.selectedQn      = cfg.videoQn;
     st_.selectedAudioQn = cfg.audioQn;
+
+    // 首屏许可协议：只在「没同意过」或「条款版本变了」时拦一次
+    st_.eulaOpen = !(cfg.eulaAccepted && cfg.eulaVersion >= kEulaVersion);
+    logf("[eula] accepted=%d storedVer=%d required=%d -> open=%d",
+         cfg.eulaAccepted ? 1 : 0, cfg.eulaVersion, kEulaVersion, st_.eulaOpen ? 1 : 0);
 
     // 下载器
     Downloader::get().setMaxConcurrent(cfg.maxDownCount);
@@ -337,6 +361,9 @@ LRESULT Shell::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case 2:                                  // 关于
             logf("[tray] open about");
+            // 窗口可能已经最小化到托盘：不先拉起来，「关于」只会画在一个看不见的窗口上
+            ShowWindow(hwnd, SW_SHOW);
+            SetForegroundWindow(hwnd);
             st_.aboutOpen = true;
             dirty_ = true;
             return 0;
@@ -660,6 +687,19 @@ void Shell::clearFrameInput() {
 }
 
 void Shell::render() {
+    // 重入保护：ShellExecuteW / MessageBoxW 会同步泵消息，在按钮回调里嵌套进
+    // WM_PAINT → render()。此时本帧的 mouseReleased 尚未被 clearFrameInput 清掉，
+    // 同一个点击会被重复命中（一次点击弹出 2~3 个网页）。嵌套帧直接丢弃。
+    if (inRender_) {
+        logf("[render] re-entered, dropped");
+        return;
+    }
+    struct RenderGuard {
+        bool& flag;
+        explicit RenderGuard(bool& f) : flag(f) { flag = true; }
+        ~RenderGuard() { flag = false; }
+    } guard(inRender_);
+
     if (!gfx_.valid()) {
         gfx_.init(hwnd_);
         // 早退也必须清一次性输入：否则按下/字符会滞留，恢复渲染时被误当成"刚发生"
@@ -674,6 +714,29 @@ void Shell::render() {
 
     // 背景
     gfx_.fillRect(R(0, 0, (float)gfx_.width(), (float)gfx_.height()), theme::c(pal.bg));
+
+    // ---- 首屏许可协议：阻断式，画完直接返回，主界面一点都不画
+    //
+    // 为什么不「画完主界面再盖一层遮罩」：UI::button 在 mouseReleased 落在矩形内时
+    // 就触发，遮罩挡得住视觉挡不住命中 —— 点在「同意并继续」上的同一坐标会同时
+    // 命中底下的页面按钮。直接把主界面整块跳过最省事，也最不容易出错。
+    if (st_.eulaOpen) {
+        UI ui(gfx_, in_);
+        PageContext ctx{ *this, gfx_, ui, st_, bodyRect() };
+        if (drawEulaDialog(ctx)) {
+            Settings& s = cfg();
+            s.eulaAccepted = true;
+            s.eulaVersion  = kEulaVersion;
+            if (!s.save()) logf("[eula] save settings failed");
+            st_.eulaOpen = false;
+            // 这一帧画的是许可页，下一帧得重画主界面
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+        gfx_.end();
+        clearFrameInput();
+        dirty_ = false;
+        return;
+    }
 
     drawLeftMenu();
     drawTitleBar();
@@ -717,9 +780,18 @@ void Shell::drawTitleBar() {
     gfx_.fillRect(bar, theme::c(pal.barBg));
     gfx_.drawLine(bar.x, bar.b() - 0.5f, bar.r(), bar.b() - 0.5f, theme::c(pal.border), 1.0f);
 
-    // 标题
-    auto* f = gfx_.fmt(L"Microsoft YaHei UI", 12.0f, 400, 1, 1);
-    gfx_.text(L"bilidown", R(bar.x, bar.y, 160, bar.h), f, theme::c(pal.textSub, 0.85f));
+    // 左上角：图标 + 名字。图标直接取 exe 里的 IDI_APP，和窗口/托盘是同一张，
+    // 换了 assets/app.ico 重编一次三处一起变。取不到就只画文字。
+    float nameX = bar.x + 10.0f;
+    const float iconSz = 16.0f;
+    if (ID2D1Bitmap* ico = gfx_.loadImageFromResource(L"IDI_APP")) {
+        RectF ir = R(nameX, bar.y + (bar.h - iconSz) * 0.5f, iconSz, iconSz);
+        gfx_.drawImage(ico, ir, 3.0f);
+        nameX = ir.r() + 7.0f;
+    }
+    auto* f = gfx_.fmt(L"Microsoft YaHei UI", 12.0f, 400, 0, 1);
+    gfx_.text(L"bilidown-ce", R(nameX, bar.y, std::max(40.0f, bar.r() - 130.0f - nameX), bar.h),
+              f, theme::c(pal.textSub, 0.85f));
 
     // 右侧控制按钮：min / max / close
     float bw = 39.0f, bh = bar.h;
@@ -1460,21 +1532,23 @@ void Shell::pollLogin() {
             }
             switch (r.code) {
             case 0: {
+                // 双保险：qrPoll 已经拦了「code=0 但没 cookie」，这里再拦一次。
+                // 登录态是本地唯一凭证，绝不能被一个空串覆盖掉。
+                if (r.cookie.empty()) {
+                    logf("[login] success reported with empty cookie, ignored");
+                    st_.loginState = 5;
+                    st_.loginError = "登录返回为空，请重试";
+                    break;
+                }
                 auto& c = Settings::get();
                 c.cookie = u82ws(r.cookie);
-                std::string ck = r.cookie;
-                auto pos = ck.find("DedeUserID=");
-                if (pos != std::string::npos) {
-                    auto end = ck.find(';', pos);
-                    std::string v = ck.substr(pos + 11,
-                        end == std::string::npos ? std::string::npos : end - pos - 11);
-                    c.buid = u82ws(v);
-                }
+                c.buid   = u82ws(cookieValueOf(r.cookie, "DedeUserID"));
                 c.save();
                 httpGlobalCookie(r.cookie);
                 st_.loginState = 3;
                 st_.loginQrPath.clear();   // 成功后不再需要二维码
                 st_.toast(L"登录成功");
+                logf("[login] saved cookie len=%zu buid=%s", r.cookie.size(), c.buid.c_str());
                 refreshUser();
                 break;
             }
@@ -1512,7 +1586,16 @@ void Shell::applySettings() {
 
 void Shell::checkUpdate() {
     if (st_.updChecking) return;
-    st_.updChecking = true;
+    // 立刻消费这次点击：immediate-mode 的按钮不消费输入，一旦某帧的
+    // mouseReleased 没被及时清掉（隐藏窗口不产生 WM_PAINT 就会这样），
+    // 同一个点击会在后续每一帧继续命中，把 GitHub 当轮询接口刷。
+    in_.mouseReleased = false;
+    in_.relMx = in_.relMy = -1.0f;
+    // 再加一层防抖：一秒内重复点只算一次
+    const double now = UI::nowSeconds();
+    if (now - lastUpdStart_ < 1.0) return;
+    lastUpdStart_    = now;
+    st_.updChecking  = true;
     st_.updTip.clear();
     dirty_ = true;
     runAsync([this] {
@@ -1520,6 +1603,7 @@ void Shell::checkUpdate() {
         postUi([this, u] {
             st_.updChecking = false;
             st_.updNewer = u.newerThan(BD_VERSION);
+            st_.updUrl = u82ws(u.url);
             if (!u.ok) {
                 st_.updTip = L"检查失败：" + u82ws(u.error.empty() ? std::string("网络错误") : u.error);
             } else if (st_.updNewer) {
@@ -1534,10 +1618,16 @@ void Shell::checkUpdate() {
     });
 }
 
-void Shell::openFolder(const std::wstring& path) {    ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+void Shell::openFolder(const std::wstring& path) {
+    // 关键：ShellExecuteW 会同步处理消息（含 WM_PAINT），嵌套重入 render()。
+    // 这时本帧的 mouseReleased 还没被 clearFrameInput 清掉，同一个点击会被
+    // 重复命中，一次点击弹出 2~3 个窗口/网页。开新东西之前先把一次性输入吃掉。
+    clearFrameInput();
+    ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
 }
 
 void Shell::openUrl(const std::wstring& url) {
+    clearFrameInput();   // 同上：防 ShellExecuteW 重入导致重复打开
     ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 

@@ -6,6 +6,8 @@
 #include "ui/shell.h"
 #include "ui/theme.h"
 #include "core/log.h"
+#include "core/str.h"
+#include "core/version.h"
 
 namespace bd {
 
@@ -37,13 +39,13 @@ void drawAboutDialog(PageContext& ctx) {
 
     // 标题
     auto* fTitle = g.fmt(kFont, 20.0f, 600, 0, 0);
-    g.text(L"bilidown", R(card.x + padX, y, card.w - padX * 2, 28.0f), fTitle,
+    g.text(L"bilidown-ce", R(card.x + padX, y, card.w - padX * 2, 28.0f), fTitle,
            theme::c(pal.text));
     y += 32.0f;
 
     // 版本
     auto* fVer = g.fmt(kFont, 12.5f, 400, 0, 0);
-    g.text(L"原生重构版 1.0.0", R(card.x + padX, y, card.w - padX * 2, 20.0f), fVer,
+    g.text(L"原生重构版 " + u82ws(BD_VERSION), R(card.x + padX, y, card.w - padX * 2, 20.0f), fVer,
            theme::c(pal.textMuted));
     y += 26.0f;
 
@@ -53,24 +55,31 @@ void drawAboutDialog(PageContext& ctx) {
            R(card.x + padX, y, card.w - padX * 2, 22.0f), fBody, theme::c(pal.textSub));
     y += 24.0f;
 
-    // 作者
-    g.text(L"作者：王子周棋洛", R(card.x + padX, y, card.w - padX * 2, 22.0f), fBody,
+    // 维护者（不是原作者：这个仓库是原项目的一个迭代分支）
+    g.text(L"维护：LAQB", R(card.x + padX, y, card.w - padX * 2, 22.0f), fBody,
            theme::c(pal.textSub));
     y += 24.0f;
 
-    // 免责
-    auto* fSmall = g.fmt(kFont, 11.5f, 400, 0, 0);
-    g.text(L"本项目为学习交流用途，与哔哩哔哩官方无关",
-           R(card.x + padX, y, card.w - padX * 2, 20.0f), fSmall, theme::c(pal.textMuted));
+    // 免责 + 来源说明（这是原项目的重构迭代分支，不是原作者）
+    auto* fSmall = g.fmt(kFont, 11.0f, 400, 0, 0);
+    g.text(L"基于 bilidown 原项目重构迭代，非原作者",
+           R(card.x + padX, y, card.w - padX * 2, 18.0f), fSmall, theme::c(pal.textMuted));
+    g.text(L"仅供学习交流，与哔哩哔哩官方无关",
+           R(card.x + padX, y + 17.0f, card.w - padX * 2, 18.0f), fSmall, theme::c(pal.textMuted));
 
     // ---- 底部按钮
     const float btnY = card.b() - 52.0f;
-    RectF home = R(card.x + padX, btnY, 112.0f, 32.0f);
+    RectF home = R(card.x + padX, btnY, 92.0f, 32.0f);
+    RectF repo = R(card.x + padX + 100.0f, btnY, 92.0f, 32.0f);
     RectF close = R(card.r() - padX - 80.0f, btnY, 80.0f, 32.0f);
 
     if (ctx.ui.button(home, L"访问主页", true)) {
         logf("[about] open home page");
-        ctx.shell.openUrl(L"http://zhouql.vip/bilibili/pc/");
+        ctx.shell.openUrl(L"https://laixinquan.github.io/");
+    }
+    if (ctx.ui.button(repo, L"源代码", false)) {
+        logf("[about] open repo");
+        ctx.shell.openUrl(L"https://github.com/LAIXINQUAN/bilidown-ce");
     }
     if (ctx.ui.button(close, L"关闭", false)) {
         logf("[about] close");

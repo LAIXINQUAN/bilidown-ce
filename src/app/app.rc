@@ -1,0 +1,23 @@
+// ============================================================
+//  app.rc —— 程序的 Windows 资源
+//
+//  这个文件是 1.0.0 加上去的：此前工程完全没有 .rc，shell.cpp:58 的
+//  LoadIconW(hinst, L"IDI_APP") 永远失败，窗口和托盘都用系统默认图标。
+//
+//  只放图标，不放版本信息资源：版本号还在 core/version.h 里（BD_VERSION），
+//  两处写会不同步，等真正要发签名版时再把 VS_VERSION_INFO 加进来。
+//
+//  图标来自 assets/app.ico，由 tools/make_icon.py 生成（见脚本头部注释，
+//  它的工作是抠掉设计稿那圈白边）。改图标流程：
+//     python tools/make_icon.py assets/icons-src/xxx-512x512.ico assets/app.ico
+//     build.bat
+// ============================================================
+
+#include <windows.h>
+
+// IDI_APP 在代码里按名字查找（LoadIconW(hinst, L"IDI_APP")），
+// 所以这里必须用字符串形式的资源名，不能换成 IDI_APP 数值宏。
+//
+// 图标路径是相对「仓库根」写的：build.bat 在根目录调用 windres，windres
+// 按当前目录找 ICON 引用的文件。别把它改成相对 app.rc 的路径。
+IDI_APP ICON "assets/app.ico"

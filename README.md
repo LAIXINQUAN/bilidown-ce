@@ -1,4 +1,4 @@
-# NanoBili
+# bilidown-ce
 
 > 一个用 C++23 + Direct2D 手写界面的 B 站视频下载器。不打包 Electron、不依赖 .NET 运行时，编译产物是单个静态链接的 exe。
 

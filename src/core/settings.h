@@ -20,6 +20,11 @@ struct Settings {
     std::wstring buid;               // B站 UID
     bool telemetry         = false;  // 默认关闭（原版会静默上报）
 
+    // 首次运行的许可同意。eulaVersion 与 kEulaVersion 不等就重新征求，
+    // 这样将来改了隐私条款能让老用户再看一遍。
+    bool eulaAccepted      = false;
+    int  eulaVersion       = 0;
+
     static Settings& get();
     bool load(const std::wstring& profileDir);
     bool save() const;
@@ -35,5 +40,8 @@ private:
 
 // 取用户数据目录 %APPDATA%\bilidown-native
 std::wstring appDataDir();
+
+// 当前许可条款版本。改了隐私政策就 +1，老用户会被再问一次。
+constexpr int kEulaVersion = 1;
 
 } // namespace bd

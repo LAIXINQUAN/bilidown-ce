@@ -97,6 +97,8 @@ bool Settings::load(const std::wstring& profileDir) {
     cookie         = ws(j->get("cookie"));
     buid           = ws(j->get("buid"));
     telemetry      = b(j->get("telemetry"), false);
+    eulaAccepted   = b(j->get("eulaAccepted"), false);
+    eulaVersion    = (int)num(j->get("eulaVersion"), 0);
 
     if (maxDownCount < 1) maxDownCount = 1;
     if (maxDownCount > 8) maxDownCount = 8;
@@ -123,6 +125,8 @@ bool Settings::save() const {
     j->set("cookie", ws2u8(cookie));
     j->set("buid", ws2u8(buid));
     j->set("telemetry", telemetry);
+    j->set("eulaAccepted", eulaAccepted);
+    j->set("eulaVersion", (int64_t)eulaVersion);
 
     std::string text = j->dump(2);
     FILE* f = _wfopen(path_.c_str(), L"wb");
