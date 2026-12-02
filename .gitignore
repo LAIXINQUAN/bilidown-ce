@@ -1,0 +1,31 @@
+# ── 构建产物 ────────────────────────────────────────────────
+/build/out/
+/build/sources.rsp
+/build/*.png
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exp
+
+# 发布包里的可执行文件与外部二进制（ffmpeg 太大，走 Release 附件）
+/dist/**/*.exe
+/dist/bin/
+
+# ── 崩溃转储 / 日志 ─────────────────────────────────────────
+crashes/
+*.dmp
+*.log
+
+# ── 本机配置（含 cookie，绝不能提交） ───────────────────────
+settings.json
+tasks.json
+cookie*
+*.local
+
+# ── 编辑器 / 系统 ───────────────────────────────────────────
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
