@@ -49,8 +49,18 @@
   }
   a:hover { text-decoration-color: var(--accent); }
 
+  .backlink {
+    display: inline-block;
+    padding-top: var(--space-md);
+    font-size: 14px;
+    color: var(--ink-3);
+    text-decoration: none;
+  }
+  .backlink:hover { color: var(--ink); }
+  .backlink::before { content: "← "; }
+
   header {
-    padding: var(--space-xl) 0 var(--space-lg);
+    padding: var(--space-md) 0 var(--space-lg);
     border-bottom: 1px solid var(--line);
   }
 
@@ -149,6 +159,8 @@
 
 <div class="wrap">
 
+  <a class="backlink" href="./">返回主页</a>
+
   <header>
     <div class="brand">
       <a href="./"><img src="img/icon.png" alt=""></a>
@@ -156,7 +168,7 @@
     </div>
 
     <h1>用户协议与隐私说明</h1>
-    <p class="meta">适用版本 1.0.0 · 条款版本 1 · 最后更新 2026-12-03</p>
+    <p class="meta">适用版本 1.0.1 · 条款版本 1 · 最后更新 2026-12-05</p>
   </header>
 
   <section>

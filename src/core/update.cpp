@@ -202,6 +202,13 @@ std::string unescapeJsonish(const std::string& in) {
             i += 1;
             continue;
         }
+        // 正文换行在页面 JSON 里是字面量 \n（反斜杠 + 字母 n），不还原的话
+        // bd-url 会一路吃到下一行的 bd-notes 上去。这类单字母转义一并还原。
+        if (n == 'n' || n == 'r' || n == 't') {
+            out.push_back(n == 'n' ? '\n' : (n == 'r' ? '\r' : '\t'));
+            i += 1;
+            continue;
+        }
         out.push_back(in[i]);
     }
     return out;
@@ -252,8 +259,9 @@ std::string valueAt(const std::string& text, size_t i, bool untilEol) {
                 c == ',' || c == '\\')
                 break;
         } else {
+            // 单行值：URL 不能带空格，遇到空白、引号、标签、JSON 边界就停。
             if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '"' || c == '\'' ||
-                c == '<' || c == '>' || c == ',' || c == '}')
+                c == '<' || c == '>' || c == ',' || c == '}' || c == '\\')
                 break;
         }
         ++i;

@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.1",
   "url": "https://laixinquan.github.io/bilidown-ce/download/",
-  "notes": "首个公开版本：解析、批量待下载、扫码登录、绿色版"
+  "notes": "修复飞书公告里 bd-url 粘连下一行导致的更新链接错误"
 }

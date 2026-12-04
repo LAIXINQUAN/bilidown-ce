@@ -94,7 +94,9 @@ static int runSelfTest() {
         auto u = bd::checkUpdate(probe);
         std::printf("     update ok=%d src=%s online=%s notes=%s err=%s\n", u.ok ? 1 : 0,
                     u.source.c_str(), u.serverVersion.c_str(), u.notes.c_str(), u.error.c_str());
+        std::printf("     update url=%s\n", u.url.c_str());
         chk(u.ok, "update feed parsed");
+        chk(!u.url.empty() && u.url.find(' ') == std::string::npos, "update url clean");
     }
 
     std::printf("\n%s (%d failures)\n", fail ? "SELFTEST FAILED" : "SELFTEST PASSED", fail);
