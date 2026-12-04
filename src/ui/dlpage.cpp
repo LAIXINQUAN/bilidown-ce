@@ -2,7 +2,7 @@
 //  dlpage.cpp —— 下载页（对齐原版 Electron 版的卡片样式）
 //
 //  卡片结构（左→右）：封面缩略图 / 标题·体积·发布·时长·简介·状态 / 功能 chip + 音质画质下拉框
-//  顶部：待下载 / 下载中 / 已下载 三个 tab；工具条：存储路径胶囊 + 推送 / 下载 / 清空
+//  顶部：待下载 / 下载中 / 已下载 三个 tab；工具条：存储路径胶囊 + 全选 / 批量 / 开始下载 / 全部开始 / 清空
 //
 //  本文件自带所需的文本与布局小工具，不依赖 pages.cpp 里的匿名命名空间。
 // ============================================================================
@@ -417,7 +417,10 @@ void drawTaskCard(PageContext& ctx, const DownloadTask& t, RectF r, bool interac
             stat = L"正在混流…";
             statCol = theme::c(theme::WARN);
             break;
-        case TaskState::Queued:   stat = L"排队中…";  break;
+        case TaskState::Queued:
+            stat = t.staged ? L"待下载 · 可以改画质" : L"排队中…";
+            if (t.staged) statCol = theme::c(pal.textMuted);
+            break;
         case TaskState::Paused:   stat = L"已暂停";   break;
         case TaskState::Canceled: stat = L"已取消";   break;
         default:
@@ -688,7 +691,7 @@ void drawDownloadPage(PageContext& ctx) {
 
         int waiting = 0, unfinished = 0;
         for (const DownloadTask& t : tasks) {
-            if (t.state == TaskState::Queued || t.state == TaskState::Paused) ++waiting;
+            if (t.state == TaskState::Queued && t.staged) ++waiting;
             if (t.state != TaskState::Done) ++unfinished;
         }
 
@@ -717,24 +720,29 @@ void drawDownloadPage(PageContext& ctx) {
             if (solidBtn(ui, g, batchR, L"批量",
                          theme::ACCENT, !st.dlSel.empty())) {
                 st.batchOpen = true;
+                // 这一帧的「松开鼠标」已经被这个按钮用掉了：不标一下，
+                // 面板里「点空白关闭」会立刻命中，看起来就是一闪而过。
+                st.batchJustOpened = true;
                 ctx.shell.invalidate();
             }
         }
 
-        // 推送：把待下载的推进队列
-        if (solidBtn(ui, g, pullR, L"推送", 0x0071e3, waiting > 0)) {
+        // 开始下载：把勾选的（没勾就是全部）待下载任务放行
+        if (solidBtn(ui, g, pullR, L"开始下载", 0x0071e3, waiting > 0)) {
+            std::vector<int> go = st.dlSel;
+            ctx.shell.startStagedTasks(go);     // 空 = 全部待下载
+            st.dlSelClear();
+            ctx.shell.invalidate();
+        }
+        // 全部开始：待下载的全放行，顺手把失败/取消的也重试一遍
+        if (solidBtn(ui, g, downR, L"全部开始", theme::ACCENT, unfinished > 0)) {
+            ctx.shell.startStagedTasks({});
             for (const DownloadTask& t : tasks) {
-                if (t.state == TaskState::Queued || t.state == TaskState::Paused) {
+                if (t.state == TaskState::Failed || t.state == TaskState::Canceled) {
                     Downloader::get().retry(t.id);
                 }
             }
-            ctx.shell.invalidate();
-        }
-        // 下载：把所有未完成的都推进去（含失败/取消）
-        if (solidBtn(ui, g, downR, L"下载", theme::ACCENT, unfinished > 0)) {
-            for (const DownloadTask& t : tasks) {
-                if (t.state != TaskState::Done) Downloader::get().retry(t.id);
-            }
+            st.dlSelClear();
             ctx.shell.invalidate();
         }
         // 清空：清掉已完成的

@@ -650,11 +650,11 @@ struct Downloader::Impl {
         return n;
     }
 
-    // 有活可干，且并发没打满。
+    // 有活可干，且并发没打满。staged 的任务停在「待下载」，等用户点开始。
     bool hasClaimableLocked() const {
         if (runningLocked() >= maxConc) return false;
         for (auto& t : tasks)
-            if (t->state == TaskState::Queued) return true;
+            if (t->state == TaskState::Queued && !t->staged) return true;
         return false;
     }
 
@@ -676,7 +676,7 @@ struct Downloader::Impl {
                 cv.wait(lk, [this] { return stopping || hasClaimableLocked(); });
                 if (stopping) return;
                 for (auto& t : tasks) {
-                    if (t->state != TaskState::Queued) continue;
+                    if (t->state != TaskState::Queued || t->staged) continue;
                     t->state = TaskState::Running;
                     t->error.clear();
                     task = t;
@@ -1073,16 +1073,39 @@ int Downloader::enqueue(DownloadTask task) {
     return id;
 }
 
+int Downloader::stage(DownloadTask task) {
+    task.staged = true;                 // 先标好，enqueue 原样收下
+    return enqueue(std::move(task));
+}
+
+void Downloader::startStaged(int taskId) {
+    bool changed = false;
+    {
+        std::lock_guard<std::mutex> lk(impl_->mu);
+        for (auto& t : impl_->tasks) {
+            if (taskId >= 0 && t->id != taskId) continue;
+            if (t->state != TaskState::Queued || !t->staged) continue;
+            t->staged = false;
+            changed = true;
+        }
+    }
+    if (!changed) return;
+    impl_->cv.notify_all();
+    impl_->notifyState(taskId >= 0 ? taskId : -1);
+}
+
 // 把历史记录塞进列表：状态保持 Done/Failed/Canceled，不入队、不下载、不触发回调。
 void Downloader::seedHistory(const DownloadTask& task) {
     std::lock_guard<std::mutex> lk(impl_->mu);
 
     DownloadTask t = task;
 
-    // 只接受终态；其它状态说明写盘时就有问题，按 Done 处理
-    if (t.state != TaskState::Done && t.state != TaskState::Failed &&
+    // 只接受终态和「待下载」（staged Queued）；其它状态说明写盘时就有问题，按 Done 处理
+    const bool stagedQueued = (t.state == TaskState::Queued && t.staged);
+    if (!stagedQueued && t.state != TaskState::Done && t.state != TaskState::Failed &&
         t.state != TaskState::Canceled) {
         t.state = TaskState::Done;
+        t.staged = false;
     }
 
     // id 冲撞就重新分配，避免和本次会话新建的任务撞号

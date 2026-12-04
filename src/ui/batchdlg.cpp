@@ -300,9 +300,14 @@ void drawBatchDialog(PageContext& ctx) {
 
     g.popClip();
 
-    // ---- 点遮罩空白处关闭
+    // ── 打开面板的那一帧：mouseReleased 还停在「点了『批量』」这件事上，
+    //    不吞掉它，下面「点空白关闭」会立刻命中，面板一闪而过。
+    const bool swallow = st.batchJustOpened;
+    st.batchJustOpened = false;
+
+    // 点遮罩空白处关闭
     const auto& in = ctx.ui.in;
-    if (in.mouseReleased && !card.has(in.relMx, in.relMy) && body.has(in.relMx, in.relMy)) {
+    if (!swallow && in.mouseReleased && !card.has(in.relMx, in.relMy) && body.has(in.relMx, in.relMy)) {
         resetState();
         st.batchOpen = false;
         ctx.shell.invalidate();

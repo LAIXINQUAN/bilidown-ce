@@ -24,6 +24,13 @@ bool isTerminal(TaskState s) {
     return s == TaskState::Done || s == TaskState::Failed || s == TaskState::Canceled;
 }
 
+// 存盘条件：终态，或者停在「待下载」还没开工的（staged）。
+// 后者存了才有意义 —— 用户精心调好的画质列表，关掉软件不该丢。
+bool isPersistable(const DownloadTask& t) {
+    if (isTerminal(t.state)) return true;
+    return t.state == TaskState::Queued && t.staged;
+}
+
 std::string readWholeFile(const std::wstring& path) {
     FILE* f = _wfopen(path.c_str(), L"rb");
     if (!f) return std::string();
@@ -50,7 +57,7 @@ void tasksSave(const std::vector<DownloadTask>& tasks) {
     int saved = 0;
 
     for (const auto& t : tasks) {
-        if (!isTerminal(t.state)) continue;      // 正在下的不存（重启后无法续传）
+        if (!isPersistable(t)) continue;         // 正在下的不存（重启后无法续传）
 
         auto o = JsonValue::makeObject();
         o->set("id",         (int64_t)t.id);
@@ -73,6 +80,7 @@ void tasksSave(const std::vector<DownloadTask>& tasks) {
         o->set("audioBytes", (int64_t)t.audioBytes);
         o->set("videoBytes", (int64_t)t.videoBytes);
         o->set("state",      (int64_t)(int)t.state);
+        o->set("staged",     t.staged);
         o->set("error",      t.error);
         o->set("videoPath",  ws2u8(t.videoPath));
         o->set("audioPath",  ws2u8(t.audioPath));
@@ -161,6 +169,7 @@ std::vector<DownloadTask> tasksLoad() {
         int st = (int)num(it->get("state"), (int64_t)TaskState::Done);
         if (st < (int)TaskState::Queued || st > (int)TaskState::Canceled) st = (int)TaskState::Done;
         t.state = (TaskState)st;
+        t.staged = boo(it->get("staged"), false);
 
         // 不落盘的字段保持空：地址会过期，重启后需要重新解析
         t.videoUrl.clear();

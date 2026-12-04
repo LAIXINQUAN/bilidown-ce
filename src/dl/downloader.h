@@ -36,6 +36,9 @@ struct DownloadTask {
     int64_t  videoBytes = 0;      // 视频轨体积
 
     TaskState state = TaskState::Queued;
+    // 停在「待下载」不自动开工。真正开始前用户可以随便改画质/音质/只有音频，
+    // 改完点「开始下载」才置 false。省得入队即跑，画质只能在确认卡上赌一次。
+    bool staged = false;
     TaskProgress progress;
     std::string error;
 
@@ -61,6 +64,11 @@ public:
     void stop();                        // 取消全部并退出工作线程
 
     int  enqueue(DownloadTask task);    // 返回 task id
+    // 入队但停在「待下载」不自动开工：用户可以在待下载页慢慢改画质/音质/仅音频，
+    // 改完点「开始下载」（startStaged）才真正跑。
+    int  stage(DownloadTask task);
+    // 让所有 staged 任务开始下载（不传 id 就全部放行）。
+    void startStaged(int taskId = -1);
     // 把历史记录塞进列表，状态保持 Done/Failed/Canceled，不入队、不下载、不触发回调。
     // 用于启动时从 tasks.json 恢复已完成/失败的记录。
     void seedHistory(const DownloadTask& task);

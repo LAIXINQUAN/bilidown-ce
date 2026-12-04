@@ -39,6 +39,8 @@ private:
 };
 
 // 取用户数据目录 %APPDATA%\bilidown-native
+// 如果 exe 同目录下有 portable.txt（或该目录里已有我们写的 bilidown.log），
+// 就用 exe 同目录下的 data 文件夹，做成真正的绿色版。
 std::wstring appDataDir();
 
 // 当前许可条款版本。改了隐私政策就 +1，老用户会被再问一次。

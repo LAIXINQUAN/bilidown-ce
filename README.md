@@ -132,3 +132,5 @@ core ← bili ← dl ← ui ← app
 ## License
 
 [MIT](LICENSE) © 2026 LAQB (LAIXINQUAN)
+
+使用前请读一遍 [用户协议与隐私说明](PRIVACY.md)：它写清楚了程序会连哪些地址、Cookie 存在哪、卸载时留什么。

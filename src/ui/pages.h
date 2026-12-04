@@ -34,16 +34,12 @@ struct AppState {
     std::shared_ptr<VideoInfo> video;         // 解析结果
     std::vector<PlayInfo> playCache;          // 每 P 的流信息
     int selectedPage = 0;
-    int selectedQn = 0;                       // 0 = 跟随设置
-    int selectedAudioQn = 0;
-    bool  onlyAudio = false;
     double parseStartedAt = 0;
 
-    // 多选列表（分P / 合集）—— 单视频也会走「确认卡」，只是跳过列表
+    // 多选列表（分P / 合集）
     std::vector<PickItem> pickItems;
     std::vector<char>     pickSel;            // 1 = 选中
     bool  pickMode = false;                   // 当前显示多选列表
-    bool  pickConfirmed = false;              // 已点「下一步」，进入确认卡
     float pickScroll = 0.0f;
     int   pickCount() const {
         int n = 0;
@@ -57,7 +53,6 @@ struct AppState {
         pickItems.clear();
         pickSel.clear();
         pickMode = false;
-        pickConfirmed = false;
         pickScroll = 0.0f;
     }
 
@@ -76,6 +71,7 @@ struct AppState {
     std::vector<int> dlSel;                   // 批量操作勾选的 task id（仅「待下载」tab 用）
     bool  dlSelAll = false;                   // 表头「全选」态
     bool  batchOpen = false;                  // 批量面板是否展开
+    bool  batchJustOpened = false;            // 打开面板那一帧要吞掉残留的 mouseReleased
 
     bool dlSelHas(int id) const {
         for (int v : dlSel) if (v == id) return true;

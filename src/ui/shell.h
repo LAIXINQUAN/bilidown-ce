@@ -31,7 +31,13 @@ public:
     void startParse(const std::wstring& input);
     void startDownload(int pageIndex, int qn, int audioQn, bool audioOnly);
     void startDownloadMulti(const std::vector<int>& pickIdx, int qn, int audioQn, bool audioOnly);
+    // 把 pickItems 里勾选的（或多选时的全部）按设置里的默认画质/音质放进「待下载」。
+    // 单条走单视频命名，多条走合集命名。
+    void enqueuePicked();
     void applyTaskQuality(int taskId, int qn, int audioQn);   // 卡片下拉框改画质/音质后重新取流
+    // 把「待下载」放行开始下载：地址被改画质清空的任务会先重新取流。
+    // ids 为空表示放行全部 staged 任务。
+    void startStagedTasks(const std::vector<int>& ids);
     // 批量面板：对一批「待下载」任务统一改画质/音质/仅音频，再统一补下载项
     void applyBatchQuality(const std::vector<int>& ids, int qn, int audioQn);
     void applyBatchMode(const std::vector<int>& ids, bool audioOnly);

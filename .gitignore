@@ -10,7 +10,11 @@
 
 # 发布包里的可执行文件与外部二进制（ffmpeg 太大，走 Release 附件）
 /dist/**/*.exe
+/dist/**/*.zip
 /dist/bin/
+
+# 绿色版暂存目录（打包中间产物，产物在 dist\ 走 Release）
+/build/portable/
 
 # ── 崩溃转储 / 日志 ─────────────────────────────────────────
 crashes/

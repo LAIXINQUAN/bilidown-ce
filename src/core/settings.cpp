@@ -12,15 +12,47 @@
 
 namespace bd {
 
+namespace {
+
+// exe 所在目录（不带结尾反斜杠）。
+std::wstring exeDir() {
+    wchar_t buf[MAX_PATH * 4];
+    const DWORD n = ::GetModuleFileNameW(nullptr, buf, (DWORD)(sizeof(buf) / sizeof(buf[0])));
+    if (n == 0 || n >= sizeof(buf) / sizeof(buf[0])) return std::wstring();
+    std::wstring p(buf, n);
+    const size_t slash = p.find_last_of(L"\\/");
+    if (slash == std::wstring::npos) return std::wstring();
+    p.resize(slash);
+    return p;
+}
+
+// 绿色版判定：exe 旁边放一个 portable.txt 就行；顺手也认 data 文件夹，
+// 因为一旦跑起来它自己会建 data，下次启动就不用再靠标记文件了。
+bool portableMode(const std::wstring& dir) {
+    if (dir.empty()) return false;
+    const std::wstring flag = dir + L"\\portable.txt";
+    if (::GetFileAttributesW(flag.c_str()) != INVALID_FILE_ATTRIBUTES) return true;
+    const std::wstring data = dir + L"\\data";
+    const DWORD attr = ::GetFileAttributesW(data.c_str());
+    return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+} // namespace
+
 std::wstring appDataDir() {
-    wchar_t* p = nullptr;
+    const std::wstring exe = exeDir();
     std::wstring out;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &p)) && p) {
-        out = p;
-        out += L"\\bilidown-native";
-        CoTaskMemFree(p);
+    if (portableMode(exe)) {
+        out = exe + L"\\data";
     } else {
-        out = L".\\bilidown-native";
+        wchar_t* p = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &p)) && p) {
+            out = p;
+            out += L"\\bilidown-native";
+            CoTaskMemFree(p);
+        } else {
+            out = L".\\bilidown-native";
+        }
     }
     CreateDirectoryW(out.c_str(), nullptr);
     return out;

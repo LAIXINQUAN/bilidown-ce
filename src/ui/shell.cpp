@@ -138,8 +138,6 @@ bool Shell::create(HINSTANCE hinst, int nCmdShow) {
         httpGlobalCookie(ws2u8(cfg.cookie));
         if (!cfg.buid.empty()) { /* 由 refreshUser 拉取 */ }
     }
-    st_.selectedQn      = cfg.videoQn;
-    st_.selectedAudioQn = cfg.audioQn;
 
     // 首屏许可协议：只在「没同意过」或「条款版本变了」时拦一次
     st_.eulaOpen = !(cfg.eulaAccepted && cfg.eulaVersion >= kEulaVersion);
@@ -1033,7 +1031,6 @@ void Shell::fillPickItems(const VideoInfo& vi, int focusPage) {
         }
     }
     st_.pickMode    = true;
-    st_.pickConfirmed = false;
     if (!focused) st_.pickScroll = 0.0f;   // 默认全选时回到顶部（focus 分支已设过滚动值）
 }
 
@@ -1122,10 +1119,11 @@ void Shell::startDownload(int pageIndex, int qn, int audioQn, bool audioOnly) {
         t.videoBytes = v ? v->size : 0;
         t.audioBytes = a ? a->size : 0;
 
-        int id = Downloader::get().enqueue(t);
+        int id = Downloader::get().stage(t);
         postUi([this, id] {
-            st_.toast(L"已加入下载队列");
+            st_.toast(L"已加入待下载，可以在这里改画质");
             st_.page = PageId::Download;
+            st_.dlTab = 0;                 // 停在「待下载」，让用户先看一眼再点开始
             st_.selectedTask = id;
             dirty_ = true;
         });
@@ -1133,6 +1131,39 @@ void Shell::startDownload(int pageIndex, int qn, int audioQn, bool audioOnly) {
 }
 
 // 多选批量入队：pickIdx 是 st_.pickItems 的下标
+// 把当前勾选的视频按「设置里的默认画质/音质」放进待下载。
+// 单条等价于原来选单视频的行为；多条走合集目录。
+void Shell::enqueuePicked() {
+    if (!st_.video) return;
+
+    const auto& cfg = Settings::get();
+    const int qn = cfg.videoQn;
+    const int aq = cfg.audioQn;
+
+    if (!st_.pickMode) {
+        // 没进多选：当前选中的那一个分P
+        startDownload(st_.selectedPage, qn, aq, false);
+        return;
+    }
+
+    std::vector<int> idxs;
+    for (size_t i = 0; i < st_.pickSel.size(); ++i) {
+        if (st_.pickSel[i]) idxs.push_back(static_cast<int>(i));
+    }
+    if (idxs.empty()) {
+        st_.toast(L"请至少选择一个视频");
+        return;
+    }
+    if (idxs.size() == 1) {
+        // 只勾了一个：按单视频处理，别给它套「合集_」目录
+        const PickItem& p = st_.pickItems[idxs.front()];
+        st_.selectedPage = p.page > 0 ? p.page - 1 : 0;
+        startDownload(st_.selectedPage, qn, aq, false);
+        return;
+    }
+    startDownloadMulti(idxs, qn, aq, false);
+}
+
 void Shell::startDownloadMulti(const std::vector<int>& pickIdx, int qn, int audioQn, bool audioOnly) {
     if (!st_.video || !st_.pickMode || pickIdx.empty()) return;
     VideoInfo vi = *st_.video;
@@ -1209,31 +1240,33 @@ void Shell::startDownloadMulti(const std::vector<int>& pickIdx, int qn, int audi
             t.videoBytes = v ? v->size : 0;
             t.audioBytes = a ? a->size : 0;
 
-            Downloader::get().enqueue(t);
+            Downloader::get().stage(t);
             ++queued;
 
             // 每入队一条就刷一次界面，用户能立刻看到进度增长
             postUi([this, queued, total] {
-                st_.toast(L"已加入下载队列 " + std::to_wstring(queued) + L" / "
+                st_.toast(L"已加入待下载 " + std::to_wstring(queued) + L" / "
                           + std::to_wstring(total));
                 dirty_ = true;
             });
         }
-        postUi([this, queued, folder] {
+        postUi([this, queued] {
             if (queued == 0) {
                 st_.toast(L"没有可下载的选集");
             } else {
-                st_.toast(L"已加入 " + std::to_wstring(queued) + L" 个下载任务");
+                st_.toast(L"已加入 " + std::to_wstring(queued)
+                          + L" 个任务，挑好画质后点「开始下载」");
                 st_.page = PageId::Download;
+                st_.dlTab = 0;             // 落在「待下载」，别直接跳去下载中
                 st_.selectedTask = -1;
-                openFolder(folder);
             }
             dirty_ = true;
         });
     });
 }
 
-void Shell::applyTaskQuality(int taskId, int qn, int audioQn) {    DownloadTask cur;
+void Shell::applyTaskQuality(int taskId, int qn, int audioQn) {
+    DownloadTask cur;
     if (!Downloader::get().snapshotOf(taskId, cur)) return;
     if (cur.state != TaskState::Queued && cur.state != TaskState::Paused) return;
 
@@ -1273,7 +1306,85 @@ void Shell::applyTaskQuality(int taskId, int qn, int audioQn) {    DownloadTask 
                                          v ? v->size : 0,
                                          a ? a->size : 0);
         postUi([this] {
-            st_.toast(L"已切换画质/音质，重新入队");
+            st_.toast(L"已切换画质/音质");
+            dirty_ = true;
+        });
+    });
+}
+
+// 放行「待下载」：先补齐被改画质清空的取流地址，再让它们真正开始。
+// 分批原因：一次串行打太多 playurl 会被限流，这里也是串行取流。
+void Shell::startStagedTasks(const std::vector<int>& ids) {
+    struct Job { int id; std::string bvid; int64_t cid; int qn; int aq; bool onlyA; std::string ck; };
+    std::vector<Job> need;      // 地址作废、必须重新取流的
+    std::vector<int>  ready;    // 地址还在，直接放行
+    const std::string defCk = ws2u8(Settings::get().cookie);
+
+    const auto all = Downloader::get().snapshot();
+    for (const auto& t : all) {
+        if (t.state != TaskState::Queued || !t.staged) continue;
+        if (!ids.empty() && std::find(ids.begin(), ids.end(), t.id) == ids.end()) continue;
+        const bool hasV = t.audioOnly || !t.videoUrl.empty();
+        // 没有音轨的视频（audioCodec 为空）本来就没有地址，不能当成「待补全」
+        const bool hasA = t.audioCodec.empty() || !t.audioUrl.empty();
+        if (hasV && hasA) {
+            ready.push_back(t.id);
+        } else {
+            need.push_back(Job{ t.id, t.bvid, t.cid,
+                                t.qn > 0 ? t.qn : Settings::get().videoQn,
+                                t.audioQn > 0 ? t.audioQn : Settings::get().audioQn,
+                                t.audioOnly,
+                                t.cookie.empty() ? defCk : t.cookie });
+        }
+    }
+
+    for (int id : ready) Downloader::get().startStaged(id);
+    if (need.empty()) {
+        if (!ready.empty()) {
+            st_.toast(L"开始下载 " + std::to_wstring(ready.size()) + L" 个任务");
+            dirty_ = true;
+        }
+        return;
+    }
+
+    const size_t total = need.size();
+    runAsync([this, need, total] {
+        int bad = 0;
+        for (size_t i = 0; i < need.size(); ++i) {
+            const Job& j = need[i];
+            PlayInfo pi = getPlayInfo(j.bvid, j.cid, j.qn, j.aq);
+            if (j.onlyA ? pi.audios.empty() : pi.videos.empty()) {
+                logf("[start] getPlayInfo failed bvid=%s cid=%lld err=%s",
+                     j.bvid.c_str(), (long long)j.cid, pi.error.c_str());
+                ++bad;
+                continue;
+            }
+            const StreamTrack* v = nullptr;
+            for (auto& t : pi.videos) if (!t.isAv1 && !t.isHevc) { v = &t; break; }
+            if (!v) for (auto& t : pi.videos) if (!t.isAv1) { v = &t; break; }
+            if (!v && !pi.videos.empty()) v = &pi.videos.front();
+            const StreamTrack* a = pi.audios.empty() ? nullptr : &pi.audios.front();
+
+            Downloader::get().updateResolved(j.id,
+                                             v ? v->baseUrl : std::string(),
+                                             a ? a->baseUrl : std::string(),
+                                             v ? v->codecs : std::string(),
+                                             a ? a->codecs : std::string(),
+                                             v ? (int)v->id : 0,
+                                             a ? (int)a->id : 0,
+                                             v ? v->size : 0,
+                                             a ? a->size : 0);
+            Downloader::get().startStaged(j.id);
+
+            const int done = static_cast<int>(i + 1);
+            const int tot  = static_cast<int>(total);
+            postUi([this, done, tot] {
+                st_.toast(L"开始下载 " + std::to_wstring(done) + L"/" + std::to_wstring(tot), 1.2);
+                dirty_ = true;
+            });
+        }
+        postUi([this, bad] {
+            if (bad > 0) st_.toast(L"有 " + std::to_wstring(bad) + L" 个任务取流失败，其余已开始");
             dirty_ = true;
         });
     });

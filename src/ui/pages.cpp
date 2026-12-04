@@ -340,164 +340,18 @@ void drawPickList(PageContext& ctx, float x0, float cw, float top) {
         if (st.pickScroll > maxScroll) st.pickScroll = maxScroll;
     }
 
-    // ---- 底部：下一步
-    RectF nextR = R(x0 + cw - 120.0f, body.b() - 44.0f, 120.0f, 40.0f);
+    // ---- 底部：加入待下载（用设置里的默认画质/音质，不再让用户在这儿挑）
+    RectF nextR = R(x0 + cw - 140.0f, body.b() - 44.0f, 140.0f, 40.0f);
     const bool can = st.pickCount() > 0;
     const bool nh = can && ui.hovered(nextR);
     g.fillRound(nextR, theme::c(theme::ACCENT, can ? (nh ? 0.95f : 0.85f) : 0.45f), 8.0f);
     auto* bf = g.fmt(kFont, 14.0f, 500, 1, 1);
-    g.text(L"下一步", nextR, bf, theme::c(0xffffff, can ? 1.0f : 0.62f));
+    g.text(L"加入待下载", nextR, bf, theme::c(0xffffff, can ? 1.0f : 0.62f));
     if (can && nh && ui.in.mouseReleased && nextR.has(ui.in.relMx, ui.in.relMy)) {
-        st.pickConfirmed = true;
+        st.pickMode = false;
+        ctx.shell.enqueuePicked();
         ctx.shell.invalidate();
     }
-}
-
-// ============================================================================
-//  确认卡：选完条目（单视频也一样）后不再进独立画质/音质页，
-//  在这里一次性确认，直接入队。
-// ============================================================================
-void drawConfirmCard(PageContext& ctx, const VideoInfo& vi, float top) {
-    Graphics& g = ctx.g;
-    UI& ui = ctx.ui;
-    AppState& st = ctx.st;
-    const auto& pal = theme::get(st.dark);
-    const RectF body = ctx.body;
-
-    const float x0 = body.x + kPadX;
-    const float cw = body.w - kPadX * 2.0f;
-
-    const int picked = st.pickCount();
-    if (picked <= 0) return;
-
-    const bool login = st.user.isLogin;
-    const bool vip   = st.user.vipStatus > 0;
-    const int  selQn = st.selectedQn > 0 ? st.selectedQn : ctx.shell.cfg().videoQn;
-    const int  selAq = st.selectedAudioQn > 0 ? st.selectedAudioQn : ctx.shell.cfg().audioQn;
-
-    // 高度按内容累加，最后和可视高度取小
-    float need = 18.0f + 26.0f + 22.0f + 14.0f + 24.0f + 32.0f;
-    if (!st.onlyAudio) need += 24.0f + 32.0f;
-    need += 26.0f + 20.0f + 52.0f + 16.0f;
-
-    RectF card = R(x0, top, cw, need);
-    if (card.b() > body.b() - 8.0f) card.h = std::max(140.0f, body.b() - 8.0f - card.y);
-
-    g.fillRound(card, theme::c(pal.cardBg), 10.0f);
-    g.strokeRound(card, theme::c(pal.cardBorder), 10.0f, 1.0f);
-    g.pushClip(card.shrink(1.0f));
-
-    const float padX = 20.0f;
-    float y = card.y + 18.0f;
-
-    // ---- 标题
-    auto* hf = g.fmt(kFont, 16.5f, 600, 0, 1);
-    g.text(L"确认下载", R(card.x + padX, y, card.w - padX * 2.0f, 26.0f), hf,
-           theme::c(pal.text));
-    y += 26.0f;
-
-    // ---- 副标题：条数 + 标题预览
-    {
-        std::wstring sub = L"已选 " + std::to_wstring(picked) + L" 个视频";
-        if (st.pickItems.size() == 1 && !st.pickItems.front().title.empty()) {
-            sub += L" · " + u82ws(st.pickItems.front().title);
-        }
-        auto* sf = g.fmt(kFont, 12.5f, 400, 0, 1);
-        textFit(g, sub, R(card.x + padX, y, card.w - padX * 2.0f, 22.0f), sf,
-                theme::c(pal.textSub));
-        y += 22.0f + 14.0f;
-    }
-
-    // ---- 画质
-    {
-        auto* lf = g.fmt(kFont, 12.5f, 400, 0, 1);
-        g.text(L"画质", R(card.x + padX, y, 60.0f, 22.0f), lf, theme::c(pal.textSub));
-
-        float cx = card.x + padX;
-        float cy = y + 24.0f;
-        for (int qn : kQnList) {
-            const bool locked = qnLocked(qn, login, vip);
-            std::wstring lab = u82ws(qualityLabel(qn));
-            const float w = chipWidth(g, lab, 12.5f, locked);
-            if (cx + w > card.r() - padX && cx > card.x + padX) { cx = card.x + padX; cy += 34.0f; }
-            RectF cr = R(cx, cy, w, 28.0f);
-            drawChip(ui, g, cr, lab, 12.5f, qn == selQn && !locked, locked);
-            if (chipHit(ui, cr, locked, true)) {
-                if (locked) st.toast(login ? L"大会员专享" : L"请登录后使用");
-                else        st.selectedQn = qn;
-                ctx.shell.invalidate();
-            }
-            cx = cr.r() + 8.0f;
-        }
-        y = cy + 28.0f + 10.0f;
-    }
-
-    // ---- 音质
-    if (!st.onlyAudio) {
-        auto* lf = g.fmt(kFont, 12.5f, 400, 0, 1);
-        g.text(L"音质", R(card.x + padX, y, 60.0f, 22.0f), lf, theme::c(pal.textSub));
-
-        float cx = card.x + padX;
-        float cy = y + 24.0f;
-        for (int aq : kAudioQnList) {
-            std::wstring lab = u82ws(audioQnLabel(aq));
-            const float w = chipWidth(g, lab, 12.5f, false);
-            if (cx + w > card.r() - padX && cx > card.x + padX) { cx = card.x + padX; cy += 34.0f; }
-            RectF cr = R(cx, cy, w, 28.0f);
-            drawChip(ui, g, cr, lab, 12.5f, aq == selAq, false);
-            if (chipHit(ui, cr, false, true)) {
-                st.selectedAudioQn = aq;
-                ctx.shell.invalidate();
-            }
-            cx = cr.r() + 8.0f;
-        }
-        y = cy + 28.0f + 10.0f;
-    }
-
-    // ---- 仅下载音频
-    {
-        RectF cb = R(card.x + padX, y, 180.0f, 26.0f);
-        if (ui.checkbox(cb, L"仅下载音频", st.onlyAudio)) ctx.shell.invalidate();
-        y = cb.b() + 20.0f;
-    }
-
-    // ---- 底部按钮
-    RectF okR   = R(card.r() - padX - 120.0f, card.b() - 56.0f, 120.0f, 40.0f);
-    RectF backR = R(okR.x - 76.0f, okR.y + 10.0f, 64.0f, 20.0f);
-
-    {
-        const bool okh = ui.hovered(okR);
-        g.fillRound(okR, theme::c(theme::ACCENT, okh ? 0.95f : 0.85f), 8.0f);
-        auto* bf = g.fmt(kFont, 14.0f, 500, 1, 1);
-        g.text(L"确认下载", okR, bf, theme::c(0xffffff));
-        if (okh && ui.in.mouseReleased && okR.has(ui.in.relMx, ui.in.relMy)) {
-            std::vector<int> idxs;
-            for (size_t i = 0; i < st.pickSel.size(); ++i) {
-                if (st.pickSel[i]) idxs.push_back(static_cast<int>(i));
-            }
-            if (idxs.empty()) {
-                st.toast(L"请至少选择一个视频");
-            } else if (st.pickItems.size() == 1) {
-                // 单视频 / 单集：沿用「单视频_」目录命名
-                ctx.shell.startDownload(st.selectedPage, selQn, selAq, st.onlyAudio);
-            } else {
-                ctx.shell.startDownloadMulti(idxs, selQn, selAq, st.onlyAudio);
-            }
-            ctx.shell.invalidate();
-        }
-
-        const bool bh = ui.hovered(backR);
-        auto* bf2 = g.fmt(kFont, 12.0f, 400, 1, 1);
-        g.text(L"取消", backR, bf2, theme::c(bh ? pal.text : pal.textMuted));
-        if (bh && ui.in.mouseReleased && backR.has(ui.in.relMx, ui.in.relMy)) {
-            // 单条：退回解析结果；多条：退回条目列表
-            if (st.pickItems.size() == 1) st.pickReset();
-            else                          st.pickConfirmed = false;
-            ctx.shell.invalidate();
-        }
-    }
-
-    g.popClip();
 }
 
 // ============================================================================
@@ -512,12 +366,6 @@ void drawSearchCard(PageContext& ctx, const VideoInfo& vi, float top) {
 
     const float x0 = body.x + kPadX;
     const float cw = body.w - kPadX * 2.0f;
-
-    // 已确认 → 整页只画确认卡（不再有独立的「选画质/音质」页）
-    if (st.pickMode && st.pickConfirmed) {
-        drawConfirmCard(ctx, vi, top);
-        return;
-    }
 
     // 多条待选：只画列表；单条直接看下面的结果卡
     if (st.pickMode && st.pickItems.size() > 1) {
@@ -613,89 +461,29 @@ void drawSearchCard(PageContext& ctx, const VideoInfo& vi, float top) {
         y = strip.b() + 14.0f;
     }
 
-    // ---------------- 画质 / 音质 / 仅下载音频
-    // 确认流程（单视频 / 已选多集）里画质音质都在确认卡上选；这里只是没解析时的兜底
-    if (!st.pickMode) {
+    // ---------------- 画质 / 音质
+    // 这里不再让用户选：一律用设置里的默认画质/音质加入待下载，
+    // 真要改就在待下载页逐条改（或者批量改），那样才看得见、改得动。
+    {
         auto* lf = g.fmt(kFont, 12.5f, 400, 0, 1);
-        g.text(L"画质", R(x0, y, 60.0f, 22.0f), lf, theme::c(pal.textSub));
-
-        const bool login = st.user.isLogin;
-        const bool vip   = st.user.vipStatus > 0;
-        const int selQn  = st.selectedQn > 0 ? st.selectedQn : ctx.shell.cfg().videoQn;
-
-        float cx = x0;
-        float cy = y + 24.0f;
-        const float maxX = x0 + cw;
-        std::wstring tipText;
-        bool showTip = false;
-        RectF tipAt{};
-
-        for (int qn : kQnList) {
-            const bool locked = qnLocked(qn, login, vip);
-            std::wstring lab = u82ws(qualityLabel(qn));
-            float w = chipWidth(g, lab, 12.5f, locked);
-            if (cx + w > maxX && cx > x0) { cx = x0; cy += 34.0f; }
-            RectF cr = R(cx, cy, w, 28.0f);
-            drawChip(ui, g, cr, lab, 12.5f, qn == selQn && !locked, locked);
-
-            if (locked && ui.hovered(cr)) {
-                tipText = (!login) ? L"请登录后使用" : L"大会员专享";
-                showTip = true;
-                tipAt = cr;
-            }
-            if (chipHit(ui, cr, locked, true)) {
-                st.selectedQn = qn;
-                ctx.shell.invalidate();
-            }
-            cx = cr.r() + 8.0f;
-        }
-        if (showTip) drawTooltip(g, body, tipAt.x, tipAt.y, tipText);
-        y = cy + 30.0f;
-
-        // ---- 音质
-        if (!st.onlyAudio) {
-            g.text(L"音质", R(x0, y, 60.0f, 22.0f), lf, theme::c(pal.textSub));
-
-            const int selAq = st.selectedAudioQn > 0 ? st.selectedAudioQn : ctx.shell.cfg().audioQn;
-            cx = x0;
-            cy = y + 24.0f;
-            for (int aq : kAudioQnList) {
-                std::wstring lab = u82ws(audioQnLabel(aq));
-                float w = chipWidth(g, lab, 12.5f, false);
-                if (cx + w > maxX && cx > x0) { cx = x0; cy += 34.0f; }
-                RectF cr = R(cx, cy, w, 28.0f);
-                drawChip(ui, g, cr, lab, 12.5f, aq == selAq, false);
-                if (chipHit(ui, cr, false, true)) {
-                    st.selectedAudioQn = aq;
-                    ctx.shell.invalidate();
-                }
-                cx = cr.r() + 8.0f;
-            }
-            y = cy + 30.0f;
-        }
-
-        // ---- 仅下载音频
-        RectF cb = R(x0, y, 180.0f, 26.0f);
-        ui.checkbox(cb, L"仅下载音频", st.onlyAudio);
-        y = cb.b() + 18.0f;
+        const auto& cfg = ctx.shell.cfg();
+        std::wstring line = L"将以默认画质 " + u82ws(qualityLabel(cfg.videoQn))
+                          + L" · 音质 " + u82ws(audioQnLabel(cfg.audioQn))
+                          + L" 加入待下载，画质可以在待下载页逐条改";
+        textFit(g, line, R(x0, y, cw - 160.0f, 22.0f), lf, theme::c(pal.textMuted));
+        y += 26.0f;
     }
 
     // ---------------- 操作
     {
-        RectF startR = R(x0 + cw - 120.0f, y, 120.0f, 40.0f);
+        RectF startR = R(x0 + cw - 140.0f, y, 140.0f, 40.0f);
         const bool sh = ui.hovered(startR);
         g.fillRound(startR, theme::c(theme::ACCENT, sh ? 0.95f : 0.85f), 8.0f);
         auto* sbf = g.fmt(kFont, 14.0f, 500, 1, 1);
-        g.text(st.pickMode ? L"下一步" : L"开始下载", startR, sbf, theme::c(0xffffff));
+        g.text(L"加入待下载", startR, sbf, theme::c(0xffffff));
         if (sh && ui.in.mouseReleased && startR.has(ui.in.relMx, ui.in.relMy)) {
-            const int qn = st.selectedQn > 0 ? st.selectedQn : ctx.shell.cfg().videoQn;
-            const int aq = st.selectedAudioQn > 0 ? st.selectedAudioQn : ctx.shell.cfg().audioQn;
-            if (st.pickMode) {
-                // 单视频：直接进确认卡（多选的「下一步」在 drawPickList 里）
-                st.pickConfirmed = true;
-            } else {
-                ctx.shell.startDownload(st.selectedPage, qn, aq, st.onlyAudio);
-            }
+            // 卡片上的画质/音质只是「这一次的临时覆盖」，不选就用设置里的默认值
+            ctx.shell.enqueuePicked();
             ctx.shell.invalidate();
         }
 
