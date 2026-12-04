@@ -12,7 +12,13 @@ namespace bd {
 namespace {
 
 // ---------------------------------------------------------------------------
-// 更新源。前两个是我们自己维护的，后两个是 GitHub 的公开接口。
+// 两个更新源
+//
+// 1) 飞书云文档公开页：发版时改文档里的三行标记，保存即生效，不用发任何东西。
+// 2) GitHub Pages 上的 version.json：Pages 是静态托管，国内能直连，也不经过
+//    api.github.com（那个域名在国内经常连不上）。
+//
+// 都不依赖 GitHub API，所以没有 rate limit，也不需要 token。
 // ---------------------------------------------------------------------------
 
 // 飞书云文档（公开分享链接，互联网获得链接的人可阅读）。
@@ -26,15 +32,8 @@ namespace {
 // 公开分享的文档也一样没有匿名读取通道，只能读网页本身。
 constexpr const char* kFeishuFeed = "https://laixinqb.feishu.cn/docx/JrIbdMLrsoTbIyxE5VscbBPDnVg";
 
-// GitHub Pages 上的兜底源，发版时顺手改一个文件即可。
 constexpr const char* kVersionJson =
     "https://laixinquan.github.io/bilidown-ce/version.json";
-
-constexpr const char* kReleaseFeed =
-    "https://api.github.com/repos/LAIXINQUAN/bilidown-ce/releases/latest";
-
-// 还没有正式发布时 /releases/latest 会 404，退一步读 tag 列表
-constexpr const char* kTagsFeed = "https://api.github.com/repos/LAIXINQUAN/bilidown-ce/tags";
 
 // 去掉版本号可能带的前缀：v1.0.0 / V1.0.0 → 1.0.0
 std::string stripVersionPrefix(std::string v) {
@@ -472,57 +471,9 @@ UpdateInfo checkUpdate(const std::string& feedUrl) {
                  (r.error.empty() ? ("http " + std::to_string(r.status)) : r.error).c_str());
     }
 
-    // 3) GitHub releases/latest
-    HttpResponse r = getText(kReleaseFeed, true);
-    if (r.status == 404) {
-        // 4) 还没有 release：退到 tags
-        logf("[update] no release yet, falling back to tags");
-        r = getText(kTagsFeed, true);
-        if (!r.ok) {
-            out.error = r.error.empty() ? ("http " + std::to_string(r.status)) : r.error;
-            logf("[update] tags failed: %s", out.error.c_str());
-            return out;
-        }
-        JsonPtr arr = JsonValue::parse(r.body);
-        std::string tag;
-        if (arr && arr->isArray()) {
-            for (const auto& it : arr->items()) {
-                std::string name = it->get("name") ? it->get("name")->asString() : std::string();
-                if (!name.empty()) { tag = name; break; }
-            }
-        }
-        if (tag.empty()) {
-            out.ok = true;  // 连 tag 都没有：就是还没发布过
-            out.serverVersion = BD_VERSION;
-            out.notes = "暂无发布版本";
-            out.source = "github";
-            return out;
-        }
-        out.serverVersion = stripVersionPrefix(tag);
-        out.notes = "最新发布：" + tag;
-        out.url = defaultReleaseUrl();
-        out.source = "github";
-        out.ok = true;
-        logf("[update] tag fallback server=%s", out.serverVersion.c_str());
-        return out;
-    }
-
-    if (!r.ok) {
-        out.error = r.error.empty() ? ("http " + std::to_string(r.status)) : r.error;
-        logf("[update] check failed: %s", out.error.c_str());
-        return out;
-    }
-
-    if (JsonPtr j = JsonValue::parse(r.body); j && j->isObject() && j->has("tag_name")) {
-        if (fromGithubRelease(j, out)) {
-            logf("[update] source=github server=%s newer=%d", out.serverVersion.c_str(),
-                 out.newerThan(BD_VERSION) ? 1 : 0);
-            return out;
-        }
-        return out;
-    }
-
-    out.error = "所有更新源都没读到版本号";
+    // 就这两个源。不走 api.github.com：那个域名在国内经常连不上，而且有
+    // rate limit；Pages 是静态托管，国内能直连，飞书也一样。
+    out.error = "飞书公告和 version.json 都没读到版本号";
     logf("[update] all sources exhausted");
     return out;
 }

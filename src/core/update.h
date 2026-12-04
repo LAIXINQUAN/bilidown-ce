@@ -3,13 +3,13 @@
 
 namespace bd {
 
-// 版本检查。按顺序试几个源，第一个解析成功的算数：
+// 版本检查。按顺序试两个源，第一个解析成功的算数：
 //
-//   1. 飞书云文档（公开分享链接）—— 国内可访问，用户在文档里改版本号即可，
-//      不用发版也能推公告。链接配在 Settings::updateFeed。
+//   1. 飞书云文档（公开分享链接）—— 改文档里的三行标记，保存即生效。
 //   2. GitHub Pages 上的 version.json —— 跟着仓库走，发版时顺手改。
-//   3. GitHub releases/latest —— 有正式 Release 时最准确。
-//   4. GitHub tags —— 还没发 release 时退一步读最新 tag。
+//
+// 两个源都不经过 api.github.com：那个域名国内经常连不上，还有 rate limit。
+// 补一个直连的开源镜像也没用，静态文件最省事。
 //
 // 只做「发现新版本并提示」，不静默下载安装。
 struct UpdateInfo {
@@ -17,12 +17,12 @@ struct UpdateInfo {
     std::string serverVersion;       // 远端版本号
     std::string notes;               // 发布说明（已压成一行）
     std::string url;                 // 发布页 / 下载页地址
-    std::string source;              // 命中的源：feishu / version.json / github
+    std::string source;              // 命中的源：feishu / version.json
     std::string error;               // 失败原因（全部源都失败时才有值）
     bool newerThan(const char* current) const;
 };
 
-// feedUrl 留空则按上面 1→4 的顺序试。同步执行，调用方负责放到后台线程。
+// feedUrl 留空则按上面 1→2 的顺序试。同步执行，调用方负责放到后台线程。
 UpdateInfo checkUpdate(const std::string& feedUrl = {});
 
 // 内置的两个源，设置页展示用。
