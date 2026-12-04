@@ -22,8 +22,8 @@
 
 | 版本 | GitHub | 蓝奏云 |
 |---|---|---|
-| 安装版 | [bilidown-1.0.1-Setup.exe](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.1/bilidown-1.0.1-Setup.exe) | [idfak4ih4k4d](https://laiqb.lanzoum.com/idfak4ih4k4d)（密码 `8o57`） |
-| 便携版 | [bilidown-1.0.1-portable-x64.zip](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.1/bilidown-1.0.1-portable-x64.zip) | [ihy8Z4ih5czc](https://laiqb.lanzoum.com/ihy8Z4ih5czc)（密码 `5btj`） |
+| 安装版 | [bilidown-1.0.1-Setup.exe](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.1/bilidown-1.0.1-Setup.exe) | [iHefA4ihbu0b](https://laiqb.lanzoum.com/iHefA4ihbu0b)（密码 `38wh`） |
+| 便携版 | [bilidown-1.0.1-portable-x64.zip](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.1/bilidown-1.0.1-portable-x64.zip) | [ip4UH4ihbt7c](https://laiqb.lanzoum.com/ip4UH4ihbt7c)（密码 `8du9`） |
 
 安装版装到 `%LOCALAPPDATA%\Programs\bilidown-ce`，卸载在「应用和功能」里。便携版解压即用，
 exe 旁边有 `portable.txt`，配置和登录态写在同目录的 `data\` 里，不碰 `%APPDATA%`。两个包都自带 ffmpeg。
