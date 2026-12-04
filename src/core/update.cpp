@@ -49,6 +49,42 @@ std::string stripVersionPrefix(std::string v) {
 
 // 把 GitHub release 的 body（markdown）压成一行提示，太长就截断
 std::string oneLine(std::string s, size_t maxLen = 160) {
+    // release 正文是 Markdown：先把手感最差的一批记号去掉，界面上只留文字。
+    // （不做完整的 Markdown 渲染，够用就行。）
+    {
+        std::string t;
+        t.reserve(s.size());
+        for (size_t i = 0; i < s.size();) {
+            // **加粗** / __加粗__
+            if (i + 1 < s.size() && s[i] == '*' && s[i + 1] == '*') { i += 2; continue; }
+            if (i + 1 < s.size() && s[i] == '_' && s[i + 1] == '_') { i += 2; continue; }
+            // `行内代码`
+            if (s[i] == '`') { ++i; continue; }
+            // [文字](链接) → 文字
+            if (s[i] == '[') {
+                const size_t rb = s.find(']', i);
+                if (rb != std::string::npos && rb + 1 < s.size() && s[rb + 1] == '(') {
+                    const size_t rp = s.find(')', rb + 2);
+                    if (rp != std::string::npos) {
+                        t.append(s, i + 1, rb - i - 1);
+                        i = rp + 1;
+                        continue;
+                    }
+                }
+            }
+            // 行首的列表符 / 引用符
+            if ((s[i] == '-' || s[i] == '*' || s[i] == '+') && (t.empty() || t.back() == ' ')) {
+                size_t j = i + 1;
+                while (j < s.size() && s[j] == ' ') ++j;
+                if (j > i + 1 || j >= s.size()) { i = j; continue; }
+            }
+            if (s[i] == '>' && (t.empty() || t.back() == ' ')) { ++i; continue; }
+            t.push_back(s[i]);
+            ++i;
+        }
+        s.swap(t);
+    }
+
     std::string out;
     out.reserve(s.size());
     bool prevSpace = false;
@@ -300,6 +336,23 @@ bool fromVersionJson(const std::string& rawBody, UpdateInfo& out) {
     return true;
 }
 
+// GitHub releases/latest 的 JSON（自定义源也可能直接填这个 API）
+bool fromGithubRelease(const JsonPtr& j, UpdateInfo& out) {
+    out.serverVersion = stripVersionPrefix(j->strPath("tag_name"));
+    if (out.serverVersion.empty()) {
+        out.error = "未从更新源读到版本号";
+        logf("[update] empty tag_name");
+        return false;
+    }
+    std::string notes = j->strPath("body");
+    if (notes.empty()) notes = j->strPath("name");
+    out.notes = oneLine(notes);
+    out.url = j->strPath("html_url");
+    out.source = "github";
+    out.ok = true;
+    return true;
+}
+
 // ---- 请求 -----------------------------------------------------------------
 
 HttpResponse getText(const std::string& url, bool acceptJson, bool crawler = false) {
@@ -375,6 +428,14 @@ UpdateInfo checkUpdate(const std::string& feedUrl) {
         }
         if (fromVersionJson(r.body, out)) {
             logf("[update] custom json server=%s", out.serverVersion.c_str());
+            return out;
+        }
+        // GitHub releases API 的 JSON：自定义源可以直接填 .../releases/latest
+        if (JsonPtr j = JsonValue::parse(r.body); j && j->isObject() && j->has("tag_name")) {
+            if (fromGithubRelease(j, out)) {
+                logf("[update] custom github server=%s", out.serverVersion.c_str());
+                return out;
+            }
             return out;
         }
         if (fromFeishuPage(r.body, out)) {
@@ -453,20 +514,11 @@ UpdateInfo checkUpdate(const std::string& feedUrl) {
     }
 
     if (JsonPtr j = JsonValue::parse(r.body); j && j->isObject() && j->has("tag_name")) {
-        out.serverVersion = stripVersionPrefix(j->strPath("tag_name"));
-        std::string notes = j->strPath("body");
-        if (notes.empty()) notes = j->strPath("name");
-        out.notes = oneLine(notes);
-        out.url = j->strPath("html_url");
-        out.source = "github";
-        if (out.serverVersion.empty()) {
-            out.error = "未从更新源读到版本号";
-            logf("[update] empty tag_name");
+        if (fromGithubRelease(j, out)) {
+            logf("[update] source=github server=%s newer=%d", out.serverVersion.c_str(),
+                 out.newerThan(BD_VERSION) ? 1 : 0);
             return out;
         }
-        out.ok = true;
-        logf("[update] source=github server=%s newer=%d", out.serverVersion.c_str(),
-             out.newerThan(BD_VERSION) ? 1 : 0);
         return out;
     }
 
