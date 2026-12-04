@@ -6,6 +6,17 @@
 
 ---
 
+## 下载
+
+| 渠道 | 说明 |
+|---|---|
+| [GitHub Releases](https://github.com/LAIXINQUAN/bilidown-ce/releases) | 安装版 `bilidown-<版本>-Setup.exe` 与绿色版 zip |
+| [蓝奏云](https://laiqb.lanzoum.com/iZ1Gy4igkf9i) | 绿色版镜像，密码 `9zbj`。国内直连更快 |
+
+绿色版解压即用，exe 旁边有 `portable.txt`，配置和登录态写在同目录的 `data\` 里，不碰 `%APPDATA%`。
+
+---
+
 ## 功能
 
 **解析**
