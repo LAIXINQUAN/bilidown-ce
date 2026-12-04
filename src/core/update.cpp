@@ -24,9 +24,7 @@ namespace {
 //
 // 为什么抓 HTML 而不是调 API：飞书开放接口不带 token 一律 99991661，
 // 公开分享的文档也一样没有匿名读取通道，只能读网页本身。
-// TODO 把这里换成实际的飞书文档链接。
-constexpr const char* kFeishuFeed =
-    "https://laqb.feishu.cn/docx/REPLACE_WITH_REAL_DOC_TOKEN";
+constexpr const char* kFeishuFeed = "https://laixinqb.feishu.cn/docx/JrIbdMLrsoTbIyxE5VscbBPDnVg";
 
 // GitHub Pages 上的兜底源，发版时顺手改一个文件即可。
 constexpr const char* kVersionJson =
@@ -174,17 +172,27 @@ std::string unescapeJsonish(const std::string& in) {
     return out;
 }
 
+// 从 i 开始跳过冒号/空白等分隔符，抠出键值。
+std::string valueAt(const std::string& text, size_t i, bool untilEol);
+
 // 在 text 里找 key（不区分大小写），返回它后面那段值。
 // 冒号可能是 : 也可能是 ：（中文文档里手打容易混）。
 std::string valueAfterKey(const std::string& text, const std::string& key, bool untilEol) {
     const std::string hay = lowerAscii(text);
     const std::string needle = lowerAscii(key);
-    size_t pos = hay.find(needle);
-    if (pos == std::string::npos) return {};
-    size_t i = pos + needle.size();
-    auto isPunct = [](char c) { return c == ':' || c == ' ' || c == '\t' || c == '"' || c == '\'' ||
-                                       c == '=' || c == '\xEF'; };
-    // 允许 "\xEF\xBC\x9A"（中文冒号）这种三字节序列
+    // 同一页里这个 key 可能出现好几次：有的位置只有键名没有值（飞书的富文本
+    // 把 "bd-version:" 和 "1.0.0" 拆成两个 attributed text），有的位置是完整的
+    // 一整段。这里从前往后试，返回第一个抠出非空值的结果。
+    size_t pos = 0;
+    while ((pos = hay.find(needle, pos)) != std::string::npos) {
+        std::string v = valueAt(text, pos + needle.size(), untilEol);
+        if (!v.empty()) return v;
+        pos += needle.size();
+    }
+    return {};
+}
+
+std::string valueAt(const std::string& text, size_t i, bool untilEol) {
     auto skipPunct = [&](size_t& p) {
         while (p < text.size()) {
             if (text[p] == ' ' || text[p] == '\t' || text[p] == ':' || text[p] == '"' ||
@@ -192,20 +200,22 @@ std::string valueAfterKey(const std::string& text, const std::string& key, bool 
                 ++p;
             } else if (p + 2 < text.size() && (unsigned char)text[p] == 0xEF &&
                        (unsigned char)text[p + 1] == 0xBC && (unsigned char)text[p + 2] == 0x9A) {
-                p += 3;
+                p += 3;  // 中文冒号
             } else {
                 break;
             }
         }
     };
-    (void)isPunct;
     skipPunct(i);
     const size_t begin = i;
     while (i < text.size()) {
         const char c = text[i];
         if (untilEol) {
-            // 行尾；页面里这段值后面常跟着 "} 或 </div>，一并当作结束
-            if (c == '\n' || c == '\r' || c == '<' || c == '"' || c == '\'') break;
+            // 值后面跟着什么就停在哪：真换行、标签、引号，以及 JSON 里的 } , 和
+            // 字面量换行 "\\n"（飞书把正文塞进 JSON 字符串时换行是转义过的）。
+            if (c == '\n' || c == '\r' || c == '<' || c == '"' || c == '\'' || c == '}' ||
+                c == ',' || c == '\\')
+                break;
         } else {
             if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '"' || c == '\'' ||
                 c == '<' || c == '>' || c == ',' || c == '}')
@@ -232,11 +242,32 @@ std::string numericVersion(const std::string& s) {
 // ---- 各源 -----------------------------------------------------------------
 
 // 飞书文档公开页：正文在 HTML 里（可能被 JS 转义过），用约定标记抠值
-bool fromFeishuPage(const std::string& body, UpdateInfo& out) {
-    const std::string text = unescapeJsonish(body);
+//
+// 页头有几个 <meta> 标签会把整段正文压成一行塞进属性里（og:description /
+// description）。在那里 bd-notes 一直到属性结束都没有换行或尖括号，抠出来会是
+// 一大段。所以先把这些 meta 标签整段删掉，只在真正的正文里找标记。
+std::string stripMetaTags(const std::string& html) {
+    std::string out;
+    out.reserve(html.size());
+    size_t i = 0;
+    while (i < html.size()) {
+        if (html.compare(i, 5, "<meta") == 0) {
+            size_t end = html.find('>', i);
+            if (end == std::string::npos) break;
+            i = end + 1;
+            continue;
+        }
+        out.push_back(html[i]);
+        ++i;
+    }
+    return out;
+}
+
+bool fromFeishuPage(const std::string& rawBody, UpdateInfo& out) {
+    const std::string text = unescapeJsonish(stripMetaTags(rawBody));
     const std::string ver = numericVersion(valueAfterKey(text, "bd-version", false));
     if (ver.empty()) {
-        logf("[update] feishu page has no bd-version marker (bytes=%zu)", body.size());
+        logf("[update] feishu page has no bd-version marker (bytes=%zu)", rawBody.size());
         return false;
     }
     out.serverVersion = ver;
@@ -271,14 +302,19 @@ bool fromVersionJson(const std::string& rawBody, UpdateInfo& out) {
 
 // ---- 请求 -----------------------------------------------------------------
 
-HttpResponse getText(const std::string& url, bool acceptJson) {
+HttpResponse getText(const std::string& url, bool acceptJson, bool crawler = false) {
     HttpRequest req;
     req.url = url;
     req.timeoutMs = 12000;
     req.followRedirect = true;
     req.headers.emplace_back("Accept", acceptJson ? "application/json" : "text/html,application/xhtml+xml,*/*");
-    // 飞书对没有 UA 的请求不友好；GitHub 更是直接 403，这里统一带上
-    req.headers.emplace_back("User-Agent", "bilidown-ce/" BD_VERSION);
+    // 飞书对没有 UA 的请求不友好；GitHub 更是直接 403，这里统一带上。
+    //
+    // crawler=true 时换用 Googlebot 的 UA —— 飞书文档站对普通浏览器 UA 只返回
+    // 90KB 的 SPA 空壳（正文靠 JS 现渲染），而爬虫 UA 会拿到 900KB 的服务端渲染
+    // 页面，正文和我们的 bd-* 标记都在里面。实测 Baiduspider 也吃这一套。
+    req.headers.emplace_back("User-Agent", crawler ? "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+                                                   : "bilidown-ce/" BD_VERSION);
     return httpPerform(req);
 }
 
@@ -328,7 +364,10 @@ UpdateInfo checkUpdate(const std::string& feedUrl) {
 
     // 用户/宿主指定了源：只信这一个，不兜底（便于自测）
     if (!feedUrl.empty()) {
-        HttpResponse r = getText(feedUrl, false);
+        // 飞书文档站要爬虫 UA 才吐服务端渲染的正文，自测时也照此办理
+        const bool isFeishu = feedUrl.find("feishu.cn") != std::string::npos ||
+                              feedUrl.find("feishu.net") != std::string::npos;
+        HttpResponse r = getText(feedUrl, false, isFeishu);
         if (!r.ok) {
             out.error = r.error.empty() ? ("http " + std::to_string(r.status)) : r.error;
             logf("[update] custom feed failed: %s", out.error.c_str());
@@ -348,7 +387,7 @@ UpdateInfo checkUpdate(const std::string& feedUrl) {
 
     // 1) 飞书云文档
     {
-        HttpResponse r = getText(kFeishuFeed, false);
+        HttpResponse r = getText(kFeishuFeed, false, /*crawler=*/true);
         if (r.ok && fromFeishuPage(r.body, out)) {
             logf("[update] source=feishu server=%s newer=%d", out.serverVersion.c_str(),
                  out.newerThan(BD_VERSION) ? 1 : 0);
