@@ -374,7 +374,9 @@ HttpResponse getText(const std::string& url, bool acceptJson, bool crawler = fal
 
 const char* defaultVersionJsonUrl() { return kVersionJson; }
 const char* defaultReleaseUrl() {
-    return "https://github.com/LAIXINQUAN/bilidown-ce/releases/latest";
+    // 指向自己的下载页（Pages 静态托管，国内能直连），不是 GitHub Releases：
+    // 那边经常打不开，而下载页上 GitHub 与蓝奏云两条路都在。
+    return "https://laixinquan.github.io/bilidown-ce/download/";
 }
 
 int compareVersion(const std::string& a, const std::string& b) {
