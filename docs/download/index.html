@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>下载 bilidown-ce</title>
+<meta name="description" content="下载 bilidown-ce：安装版或便携版，GitHub 或蓝奏云。">
+<link rel="icon" href="../img/icon.png">
+<style>
+  :root {
+    --ink:        #16181c;
+    --ink-2:      #4a4f57;
+    --ink-3:      #8b9199;
+    --line:       #e4e6e9;
+    --bg:         #fbfbfa;
+    --bg-2:       #f2f3f1;
+    --accent:     #33a06f;
+    --accent-dim: #2a8760;
+
+    --space-xs: 6px;
+    --space-sm: 12px;
+    --space-md: 20px;
+    --space-lg: 36px;
+    --space-xl: 64px;
+
+    --measure: 68ch;
+    --radius: 8px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.7 -apple-system, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  }
+
+  .wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 var(--space-md);
+  }
+
+  a {
+    color: var(--ink);
+    text-decoration-color: var(--line);
+    text-underline-offset: 3px;
+  }
+  a:hover { text-decoration-color: var(--accent); }
+
+  /* ---------- 顶部 ---------- */
+
+  header {
+    padding: var(--space-xl) 0 var(--space-lg);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: var(--space-lg);
+    text-decoration: none;
+  }
+  .brand img {
+    width: 26px;
+    height: 26px;
+    display: block;
+  }
+  .brand span {
+    font-size: 15px;
+    color: var(--ink-3);
+    letter-spacing: .02em;
+  }
+  .brand:hover span { color: var(--ink-2); }
+
+  h1 {
+    margin: 0 0 var(--space-sm);
+    font-size: 32px;
+    line-height: 1.3;
+    font-weight: 650;
+    letter-spacing: -.01em;
+  }
+
+  .lede {
+    margin: 0;
+    max-width: var(--measure);
+    font-size: 16.5px;
+    color: var(--ink-2);
+  }
+
+  /* ---------- 版本选择 ---------- */
+
+  .pick {
+    display: grid;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-lg);
+  }
+
+  .card {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 18px 20px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: border-color .12s, box-shadow .12s;
+  }
+  .card:hover { border-color: var(--ink-3); }
+  .card[aria-checked="true"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .card-name {
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .card-size {
+    font-size: 13.5px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .card p {
+    margin: var(--space-xs) 0 0;
+    font-size: 14.5px;
+    color: var(--ink-2);
+  }
+
+  /* ---------- 主按钮 ---------- */
+
+  .go {
+    display: inline-block;
+    padding: 10px 22px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+  }
+  .go:hover { background: var(--accent-dim); }
+  .go:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .hint {
+    margin: var(--space-sm) 0 0;
+    font-size: 13.5px;
+    color: var(--ink-3);
+  }
+
+  /* ---------- 页脚 ---------- */
+
+  footer {
+    margin-top: var(--space-xl);
+    padding: var(--space-lg) 0 var(--space-xl);
+    border-top: 1px solid var(--line);
+    font-size: 13.5px;
+    color: var(--ink-3);
+  }
+  footer p { margin: 0 0 var(--space-xs); max-width: none; }
+  footer a { color: var(--ink-3); }
+
+  /* ---------- 弹窗 ---------- */
+
+  dialog {
+    width: min(440px, calc(100vw - 32px));
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+    color: var(--ink);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .18);
+  }
+  dialog::backdrop {
+    background: rgba(22, 24, 28, .45);
+  }
+
+  .dlg-body {
+    padding: 24px 24px 20px;
+  }
+
+  .dlg-title {
+    margin: 0 0 4px;
+    font-size: 19px;
+    font-weight: 600;
+  }
+  .dlg-sub {
+    margin: 0 0 var(--space-md);
+    font-size: 14px;
+    color: var(--ink-3);
+  }
+
+  .srcs {
+    display: grid;
+    gap: var(--space-xs);
+  }
+
+  .src {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .src:hover { border-color: var(--ink-3); }
+  .src[aria-checked="true"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .src:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .src em {
+    font-style: normal;
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+
+  .outcome {
+    margin-top: var(--space-md);
+    padding-top: var(--space-md);
+    border-top: 1px solid var(--line);
+  }
+  .outcome[hidden] { display: none; }
+
+  .dl {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 11px 18px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 15px;
+    text-decoration: none;
+    text-align: center;
+  }
+  .dl:hover { background: var(--accent-dim); }
+  .dl:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .pass {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: var(--space-sm);
+    font-size: 14px;
+    color: var(--ink-2);
+  }
+  .pass[hidden] { display: none; }
+  .pass b {
+    font-family: "Cascadia Mono", "SF Mono", Consolas, monospace;
+    font-size: 15px;
+    letter-spacing: .06em;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--bg-2);
+  }
+  .pass button {
+    border: 0;
+    background: none;
+    padding: 2px 4px;
+    font: inherit;
+    font-size: 13.5px;
+    color: var(--accent-dim);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .dlg-foot {
+    display: flex;
+    justify-content: flex-end;
+    padding: 14px 24px;
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+    border-radius: 0 0 12px 12px;
+  }
+  .close {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fff;
+    padding: 6px 16px;
+    font: inherit;
+    font-size: 14px;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+  .close:hover { border-color: var(--ink-3); }
+
+  @media (max-width: 560px) {
+    h1 { font-size: 26px; }
+    :root { --space-xl: 40px; --space-lg: 26px; }
+    .dlg-body { padding: 20px 18px 16px; }
+    .dlg-foot { padding: 12px 18px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header>
+    <a class="brand" href="../">
+      <img src="../img/icon.png" alt="">
+      <span>bilidown-ce</span>
+    </a>
+
+    <h1>下载</h1>
+    <p class="lede">两个版本功能完全一样，只是装法不同。选一个，再选从哪儿下。</p>
+  </header>
+
+  <div class="pick" role="radiogroup" aria-label="选择版本">
+    <button class="card" type="button" role="radio" aria-checked="true" data-version="setup">
+      <span class="card-head">
+        <span class="card-name">安装版</span>
+        <span class="card-size">22.3 MB · 装完约 80 MB</span>
+      </span>
+      <p>装到 <code>%LOCALAPPDATA%\Programs\bilidown-ce</code>，带开始菜单和桌面快捷方式，卸载在「应用和功能」里找得着。</p>
+    </button>
+
+    <button class="card" type="button" role="radio" aria-checked="false" data-version="portable">
+      <span class="card-head">
+        <span class="card-name">便携版</span>
+        <span class="card-size">28.5 MB · 解压后约 80 MB</span>
+      </span>
+      <p>解压出来就是一个文件夹，不写注册表。配置和登录态留在同目录的 <code>data\</code>，整个文件夹拷走就带走全部设置。</p>
+    </button>
+  </div>
+
+  <button class="go" type="button" id="next">下一步</button>
+  <p class="hint">两个包都自带 ffmpeg，所以体积不小。只支持 Windows 10 1809 及以上。</p>
+
+  <footer>
+    <p>MIT 许可 · 维护者 LAQB · <a href="../privacy.html">用户协议与隐私说明</a></p>
+    <p>与哔哩哔哩官方无关，仅供学习交流。</p>
+  </footer>
+
+</div>
+
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <div class="dlg-body">
+    <h2 class="dlg-title" id="dlg-title">下载安装版</h2>
+    <p class="dlg-sub" id="dlg-sub">从哪儿下？</p>
+
+    <div class="srcs" role="radiogroup" aria-label="选择下载方式">
+      <button class="src" type="button" role="radio" aria-checked="false" data-source="github">
+        <span>GitHub</span>
+        <em>官方来源</em>
+      </button>
+      <button class="src" type="button" role="radio" aria-checked="false" data-source="lanzou">
+        <span>蓝奏云</span>
+        <em>国内直连更快</em>
+      </button>
+    </div>
+
+    <div class="outcome" id="outcome" hidden>
+      <a class="dl" id="dl-link" href="#" rel="noopener">下载</a>
+      <div class="pass" id="pass" hidden>
+        提取密码 <b id="pass-text"></b>
+        <button type="button" id="copy-pass">复制</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dlg-foot">
+    <button class="close" type="button" id="close">关闭</button>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  var VERSIONS = {
+    setup: {
+      label: '安装版',
+      github: 'https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.0/bilidown-1.0.0-Setup.exe',
+      lanzou:  'https://laiqb.lanzoum.com/idfak4ih4k4d',
+      pass:    '8o57'
+    },
+    portable: {
+      label: '便携版',
+      github: 'https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.0/bilidown-1.0.0-portable-x64.zip',
+      lanzou:  'https://laiqb.lanzoum.com/ihy8Z4ih5czc',
+      pass:    '5btj'
+    }
+  };
+
+  var dlg      = document.getElementById('dlg');
+  var dlgTitle = document.getElementById('dlg-title');
+  var dlgSub   = document.getElementById('dlg-sub');
+  var outcome  = document.getElementById('outcome');
+  var dlLink   = document.getElementById('dl-link');
+  var passBox  = document.getElementById('pass');
+  var passText = document.getElementById('pass-text');
+  var copyBtn  = document.getElementById('copy-pass');
+
+  var version = 'setup';
+  var source  = '';
+
+  function setChecked(list, picked) {
+    list.forEach(function (el) {
+      el.setAttribute('aria-checked', el === picked ? 'true' : 'false');
+    });
+  }
+
+  function renderOutcome() {
+    if (!source) {
+      outcome.hidden = true;
+      return;
+    }
+    var v = VERSIONS[version];
+    dlLink.href = v[source];
+    dlLink.textContent = source === 'github'
+      ? '从 GitHub 下载'
+      : '打开蓝奏云';
+    passBox.hidden = source !== 'lanzou';
+    passText.textContent = v.pass;
+    copyBtn.textContent = '复制';
+    outcome.hidden = false;
+  }
+
+  document.querySelectorAll('[data-version]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      version = el.dataset.version;
+      setChecked(document.querySelectorAll('[data-version]'), el);
+    });
+  });
+
+  document.querySelectorAll('[data-source]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      source = el.dataset.source;
+      setChecked(document.querySelectorAll('[data-source]'), el);
+      renderOutcome();
+    });
+  });
+
+  document.getElementById('next').addEventListener('click', function () {
+    dlgTitle.textContent = '下载' + VERSIONS[version].label;
+    dlgSub.textContent = '从哪儿下？';
+    source = '';
+    setChecked(document.querySelectorAll('[data-source]'), null);
+    renderOutcome();
+    dlg.showModal();
+  });
+
+  document.getElementById('close').addEventListener('click', function () {
+    dlg.close();
+  });
+
+  copyBtn.addEventListener('click', function () {
+    var text = VERSIONS[version].pass;
+    var done = function () {
+      copyBtn.textContent = '已复制';
+      setTimeout(function () { copyBtn.textContent = '复制'; }, 1600);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () {
+        copyBtn.textContent = '请手动选中';
+      });
+    } else {
+      copyBtn.textContent = '请手动选中';
+    }
+  });
+})();
+</script>
+
+</body>
+</html>
