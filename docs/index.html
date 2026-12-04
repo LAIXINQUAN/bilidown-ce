@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bilidown-ce — 原生 B 站视频下载器</title>
 <meta name="description" content="一个用 C++23 + Direct2D 手写界面的 B 站视频下载器。单文件 exe，18 MB 左右，不需要 Electron、不需要 .NET。">
+<script>/* 提前应用主题，避免首屏闪一下浅色：与 laixinquan.github.io 共用 localStorage 的 hst-theme 键，
+   同源下两个站点设置互通；没有存过值时跟随系统偏好。 */(function(){try{var t=localStorage.getItem("hst-theme");
+   if(t!=="dark"&&t!=="light"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}
+   document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+<meta name="theme-color" content="#fbfbfa">
 <link rel="icon" href="img/icon.png">
 <style>
   :root {
@@ -25,6 +30,8 @@
 
     --measure: 68ch;
   }
+
+  :root { --card: #ffffff; }
 
   * { box-sizing: border-box; }
 
@@ -113,7 +120,7 @@
   .btn-ghost {
     border-color: var(--line);
     color: var(--ink-2);
-    background: #fff;
+    background: var(--card);
   }
   .btn-ghost:hover { border-color: var(--ink-3); }
 
@@ -143,7 +150,7 @@
     display: block;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #fff;
+    background: var(--card);
   }
   figcaption {
     margin-top: var(--space-sm);
@@ -234,9 +241,163 @@
     h1 { font-size: 27px; }
     :root { --space-xl: 44px; --space-lg: 26px; }
   }
+
+  /* ========== 明暗主题 ==========
+     开关与 laixinquan.github.io 同一个组件（太阳/月亮滑块），同一份 localStorage 键，
+     所以两个站点互相同步。这里只覆盖颜色变量，版式不动。 */
+  :root[data-theme="dark"] {
+    --ink:   #e6ebe8;
+    --ink-2: #a3aaa7;
+    --ink-3: #7a817e;
+    --line:  #272e30;
+    --bg:    #111417;
+    --bg-2:  #1b1f22;
+    --card:  #191d20;
+  }
+  :root[data-theme="dark"] { color-scheme: dark; }
+
+  /* 切主题时让颜色平滑过去；个别元素自己的 transition 仍然优先 */
+  body, .card, dialog, .src, .btn-ghost, code, pre {
+    transition: background-color .22s ease, color .22s ease, border-color .22s ease;
+  }
+
+  .theme-fab {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .theme-switch {
+    position: relative;
+    width: 96px;
+    height: 40px;
+    border-radius: 40px;
+    overflow: hidden;
+    cursor: pointer;
+    flex: none;
+    box-shadow: inset 0 0 0 1px rgba(20, 30, 25, .10), 0 1px 2px rgba(20, 30, 25, .08);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :root[data-theme="dark"] .theme-switch {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10), 0 1px 2px rgba(0, 0, 0, .5);
+  }
+
+  .theme-switch:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  .theme-canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 220px;
+    height: 90px;
+    transform: scale(0.4364);
+    transform-origin: 0 0;
+    border-radius: 90px;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 18% 20px, #fff, #fff 6px, transparent 7px, transparent),
+      radial-gradient(circle at 35% 45px, #fff, #fff 1px, transparent 2px, transparent),
+      radial-gradient(circle at 10% 70px, #fff, #fff 2.5px, transparent 3.5px, transparent),
+      radial-gradient(circle at 25% 15px, #fff, #fff 3px, transparent 4px, transparent),
+      radial-gradient(circle at 15% 50px, #fff, #fff 1.5px, transparent 2.5px, transparent),
+      radial-gradient(circle at 30% 75px, #fff, #fff 5px, transparent 6px, transparent),
+      radial-gradient(circle at 5% 30px, #fff, #fff 0.5px, transparent 1.5px, transparent),
+      radial-gradient(circle at 25% 60px, #fff, #fff 0.5px, transparent 1.5px, transparent),
+      radial-gradient(circle at 7% 35px, #fff, #fff 0.5px, transparent 1.5px, transparent),
+      linear-gradient(90deg, #2b303e, #2b303e 50%, #5a81b4 50%, #5a81b4);
+    background-repeat: no-repeat;
+    background-size: 200% 100%;
+    background-position: 100% 0;
+    transition: background-position .5s ease;
+  }
+
+  .theme-canvas::before,
+  .theme-canvas::after {
+    content: "";
+    position: absolute;
+    transition: all .5s ease;
+  }
+
+  /* 太阳 */
+  .theme-canvas::before {
+    width: 75px;
+    height: 75px;
+    border-radius: 50%;
+    background: #e9cb50;
+    inset: 7.5px;
+    box-shadow: 0 0 5px #333, inset 2px 2px 3px #f8f4e4, inset -2px -2px 3px #665613;
+    z-index: 1;
+  }
+
+  /* 光晕与云朵 */
+  .theme-canvas::after {
+    width: 70px;
+    height: 70px;
+    inset: 10px;
+    border-radius: 50%;
+    box-shadow:
+      10px 60px 0 10px #fff, 65px 60px 0 5px #fff, 95px 70px 0 10px #fff,
+      135px 45px 0 5px #fff, 170px 35px 0 10px #fff, 195px -5px 0 10px #fff,
+      -10px 0 0 50px rgba(255, 255, 255, .2),
+      15px 0 0 50px rgba(255, 255, 255, .15),
+      40px 0 0 50px rgba(255, 255, 255, .21),
+      10px 40px 0 10px #abc1d9, 70px 35px 0 10px #abc1d9, 95px 40px 0 10px #abc1d9,
+      135px 20px 0 10px #abc1d9, 155px 15px 0 10px #abc1d9, 190px -20px 0 10px #abc1d9;
+  }
+
+  .theme-switch:hover .theme-canvas::before {
+    filter: contrast(90%) brightness(110%);
+  }
+
+  /* 夜间状态 */
+  .theme-canvas.active { background-position: 0 0; }
+
+  .theme-canvas.active::before {
+    transform: translateX(130px);
+    background:
+      radial-gradient(circle at 50% 20px, #939aa5, #939aa5 6.5px, transparent 7px, transparent),
+      radial-gradient(circle at 35% 45px, #939aa5, #939aa5 11.5px, transparent 12px, transparent),
+      radial-gradient(circle at 72% 50px, #939aa5, #939aa5 8.5px, transparent 9px, transparent),
+      radial-gradient(#cbcdda, #cbcdda);
+  }
+
+  .theme-canvas.active::after {
+    transform: translateX(130px);
+    box-shadow:
+      10px 60px 0 10px transparent, 65px 60px 0 5px transparent, 95px 70px 0 10px transparent,
+      135px 45px 0 5px transparent, 170px 35px 0 10px transparent, 195px -5px 0 10px transparent,
+      10px 0 0 50px rgba(255, 255, 255, .2),
+      -15px 0 0 50px rgba(255, 255, 255, .15),
+      -40px 0 0 50px rgba(255, 255, 255, .21),
+      10px 40px 0 10px transparent, 70px 35px 0 10px transparent, 95px 40px 0 10px transparent,
+      135px 20px 0 10px transparent, 155px 15px 0 10px transparent, 190px -20px 0 10px transparent;
+  }
+
+  @media (max-width: 560px) {
+    .theme-fab { top: 12px; right: 12px; }
+    .theme-switch { width: 84px; height: 35px; }
+    .theme-canvas { transform: scale(0.3818); }
+  }
 </style>
 </head>
 <body>
+
+<!-- 明暗主题开关 -->
+<div class="theme-fab">
+  <div class="theme-switch" role="switch" tabindex="0" aria-checked="false" aria-label="切换深色/浅色主题">
+    <div class="theme-canvas"></div>
+  </div>
+</div>
+
+
 
 <div class="wrap">
 
@@ -363,5 +524,58 @@ src/ui/     d2d · 自绘控件 · 页面 · 托盘</code></pre>
 
 </div>
 
+
+<script>
+  /* 明暗主题：与 laixinquan.github.io 共用 localStorage 的 hst-theme，
+     同源下首页与文档站互相同步；另一个标签页改了，这边跟着变。 */
+  (function () {
+    var KEY = 'hst-theme';
+    var root = document.documentElement;
+    var canvas = document.querySelector('.theme-canvas');
+    var wrap = document.querySelector('.theme-switch');
+    var metaColor = document.querySelector('meta[name="theme-color"]');
+
+    function isDark() {
+      return root.getAttribute('data-theme') === 'dark';
+    }
+
+    function sync() {
+      var dark = isDark();
+      if (canvas) canvas.classList.toggle('active', dark);
+      if (wrap) wrap.setAttribute('aria-checked', dark ? 'true' : 'false');
+      if (metaColor) metaColor.setAttribute('content', dark ? '#121517' : '#fbfbfa');
+    }
+
+    function apply(theme, remember) {
+      root.setAttribute('data-theme', theme);
+      if (remember !== false) {
+        try { localStorage.setItem(KEY, theme); } catch (e) {}
+      }
+      sync();
+    }
+
+    function toggle() {
+      apply(isDark() ? 'light' : 'dark');
+    }
+
+    if (wrap) {
+      wrap.addEventListener('click', toggle);
+      wrap.addEventListener('keydown', function (e) {
+        if (e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault();
+          toggle();
+        }
+      });
+    }
+
+    window.addEventListener('storage', function (e) {
+      if (e.key === KEY && (e.newValue === 'dark' || e.newValue === 'light')) {
+        apply(e.newValue, false);
+      }
+    });
+
+    sync();
+  })();
+</script>
 </body>
 </html>
