@@ -7,6 +7,7 @@
 #include "core/md5.h"
 #include "core/json.h"
 #include "bili/wbi.h"
+#include "core/update.h"
 #include "dl/ffmpeg.h"
 #include "ui/shell.h"
 
@@ -14,6 +15,7 @@
 #include <shellscalingapi.h>
 #include <shobjidl.h>
 #include <cstdio>
+#include <cstdlib>
 
 static int runSelfTest();
 
@@ -85,6 +87,15 @@ static int runSelfTest() {
 
     auto ff = bd::locateFFmpeg();
     std::printf("     ffmpeg: %s  ver=%s\n", ff.found ? "found" : "missing", ff.version.c_str());
+
+    // 更新源自测：BD_UPDATE_TEST=http://... 时把那个地址当自定义源跑一遍。
+    // 用来验证飞书页面标记 / version.json 两种解析路径，不需要真的连通外网。
+    if (const char* probe = std::getenv("BD_UPDATE_TEST")) {
+        auto u = bd::checkUpdate(probe);
+        std::printf("     update ok=%d src=%s online=%s notes=%s err=%s\n", u.ok ? 1 : 0,
+                    u.source.c_str(), u.serverVersion.c_str(), u.notes.c_str(), u.error.c_str());
+        chk(u.ok, "update feed parsed");
+    }
 
     std::printf("\n%s (%d failures)\n", fail ? "SELFTEST FAILED" : "SELFTEST PASSED", fail);
     return fail ? 1 : 0;

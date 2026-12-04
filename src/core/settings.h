@@ -18,6 +18,10 @@ struct Settings {
     int  windowY           = -1;
     std::wstring cookie;             // SESSDATA=...; 原文保存
     std::wstring buid;               // B站 UID
+
+    // 自定义更新源。留空则用内置的飞书文档 + GitHub Pages 两个源。
+    // 填了这里就只认这一个地址（便于自己测），支持 JSON 或带 bd-version 标记的网页。
+    std::wstring updateFeed;
     bool telemetry         = false;  // 默认关闭（原版会静默上报）
 
     // 首次运行的许可同意。eulaVersion 与 kEulaVersion 不等就重新征求，

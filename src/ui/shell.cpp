@@ -1710,7 +1710,8 @@ void Shell::checkUpdate() {
     st_.updTip.clear();
     dirty_ = true;
     runAsync([this] {
-        UpdateInfo u = bd::checkUpdate();
+        const auto& cfg = Settings::get();
+        UpdateInfo u = bd::checkUpdate(ws2u8(cfg.updateFeed));
         postUi([this, u] {
             st_.updChecking = false;
             st_.updNewer = u.newerThan(BD_VERSION);
@@ -1723,6 +1724,7 @@ void Shell::checkUpdate() {
             } else {
                 st_.updTip = L"已是最新版本（" + u82ws(u.serverVersion) + L"）";
             }
+            logf("[update] ui tip set, source=%s newer=%d", u.source.c_str(), st_.updNewer ? 1 : 0);
             if (u.ok && !u.notes.empty()) st_.toast(u82ws(u.notes), 4.0);
             dirty_ = true;
         });

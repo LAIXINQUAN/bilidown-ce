@@ -1,5 +1,13 @@
 # 用户协议与隐私说明
 
+<p align="center">
+  <a href="https://github.com/LAIXINQUAN/bilidown-ce"><img alt="repo" src="https://img.shields.io/badge/repo-bilidown--ce-33a06f"></a>
+  <a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/LAIXINQUAN/bilidown-ce"></a>
+  <img alt="terms" src="https://img.shields.io/badge/terms-v1-6c757d">
+  <a href="https://github.com/LAIXINQUAN/bilidown-ce/commits/main/PRIVACY.md"><img alt="last commit" src="https://img.shields.io/github/last-commit/LAIXINQUAN/bilidown-ce?path=PRIVACY.md"></a>
+  <a href="https://laixinquan.github.io/bilidown-ce/privacy.html"><img alt="web" src="https://img.shields.io/badge/web-privacy.html-0078d4"></a>
+</p>
+
 **适用版本：bilidown-ce 1.0.0** · 条款版本 1 · 最后更新 2026-12-03
 
 bilidown-ce（以下简称「本软件」）是一个开源的哔哩哔哩视频下载工具。它在你自己的电脑上运行，不提供任何在线服务，也没有服务器端的账号体系。

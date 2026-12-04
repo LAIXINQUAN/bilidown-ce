@@ -1,5 +1,15 @@
 # bilidown-ce
 
+<p align="center">
+  <a href="https://github.com/LAIXINQUAN/bilidown-ce/releases"><img alt="version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Flaixinquan.github.io%2Fbilidown-ce%2Fversion.json&query=%24.version&label=version&color=33a06f"></a>
+  <a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/LAIXINQUAN/bilidown-ce"></a>
+  <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078d4">
+  <img alt="C++" src="https://img.shields.io/badge/C%2B%2B-23-00599c">
+  <a href="https://github.com/LAIXINQUAN/bilidown-ce/commits/main"><img alt="last commit" src="https://img.shields.io/github/last-commit/LAIXINQUAN/bilidown-ce"></a>
+  <a href="https://github.com/LAIXINQUAN/bilidown-ce"><img alt="repo size" src="https://img.shields.io/github/repo-size/LAIXINQUAN/bilidown-ce"></a>
+  <a href="https://github.com/iuroc/bilidown"><img alt="upstream" src="https://img.shields.io/badge/upstream-iuroc%2Fbilidown-6c757d"></a>
+</p>
+
 > 一个用 C++23 + Direct2D 手写界面的 B 站视频下载器。不打包 Electron、不依赖 .NET 运行时，编译产物是单个静态链接的 exe。
 
 界面全部是自绘的：滚动条、勾选框、下拉框、气泡提示、弹幕字幕样式，没有一行业务 UI 来自第三方框架。

@@ -128,6 +128,7 @@ bool Settings::load(const std::wstring& profileDir) {
     windowY        = (int)num(j->get("windowY"), -1);
     cookie         = ws(j->get("cookie"));
     buid           = ws(j->get("buid"));
+    updateFeed     = ws(j->get("updateFeed"));
     telemetry      = b(j->get("telemetry"), false);
     eulaAccepted   = b(j->get("eulaAccepted"), false);
     eulaVersion    = (int)num(j->get("eulaVersion"), 0);
@@ -156,6 +157,7 @@ bool Settings::save() const {
     j->set("windowY", (int64_t)windowY);
     j->set("cookie", ws2u8(cookie));
     j->set("buid", ws2u8(buid));
+    j->set("updateFeed", ws2u8(updateFeed));
     j->set("telemetry", telemetry);
     j->set("eulaAccepted", eulaAccepted);
     j->set("eulaVersion", (int64_t)eulaVersion);
