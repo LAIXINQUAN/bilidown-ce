@@ -1,20 +1,19 @@
-// core/http.cpp — WinHTTP 客户端实现
-//   * HTTPS（insecureTls 可关掉证书校验）
+// core/http.cpp — libcurl 客户端实现
+//   * HTTPS（insecureTls 可关掉证书校验，走 Schannel 后端）
 //   * 手写 URL 解析（支持 [::1] 字面量 / 非 ASCII 路径 percent 编码）
 //   * 手动重定向（最多 8 跳，跨域自动丢 Cookie，307/308 保留 method+body）
 //   * 全局 Cookie（std::mutex 保护）
-//   * gzip/deflate 交给 WinHTTP 自己解压（WINHTTP_OPTION_DECOMPRESSION）
+//   * gzip/deflate 交给 libcurl 自己解压（CURLOPT_ACCEPT_ENCODING，已静态链 zlib）
 //   * 全程 RAII，不抛异常，失败写 resp.error
 #include "core/http.h"
 
-#include <winhttp.h>
+#include <curl/curl.h>
 
-#include <atomic>
+#include <algorithm>
 #include <cstdint>
 #include <mutex>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -26,29 +25,6 @@ constexpr const char* kDefaultUA =
     "Chrome/120.0.0.0 Safari/537.36";
 constexpr const char* kDefaultReferer = "https://www.bilibili.com";
 constexpr int kMaxRedirects = 8;
-
-// ------------------------------------------------------------------ RAII
-
-struct Handle {
-    HINTERNET h = nullptr;
-    Handle() = default;
-    explicit Handle(HINTERNET x) : h(x) {}
-    Handle(const Handle&) = delete;
-    Handle& operator=(const Handle&) = delete;
-    ~Handle() { reset(); }
-    HINTERNET get() const { return h; }
-    explicit operator bool() const { return h != nullptr; }
-    void reset(HINTERNET x = nullptr) {
-        if (h && h != x) ::WinHttpCloseHandle(h);
-        h = x;
-    }
-    // 句柄已经被别处（超时看门狗）关掉了，这里只放手，别再关一次
-    HINTERNET detach() {
-        HINTERNET t = h;
-        h = nullptr;
-        return t;
-    }
-};
 
 // ------------------------------------------------------------------ 文本工具
 
@@ -74,24 +50,6 @@ std::string trimAscii(std::string_view s) {
     while (b < e && isSpaceCh(s[b])) ++b;
     while (e > b && isSpaceCh(s[e - 1])) --e;
     return std::string(s.substr(b, e - b));
-}
-
-std::wstring utf8ToWide(std::string_view s) {
-    if (s.empty()) return std::wstring();
-    int n = ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-    if (n <= 0) return std::wstring();
-    std::wstring w(static_cast<size_t>(n), L'\0');
-    ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
-    return w;
-}
-
-std::string wideToUtf8(std::wstring_view w) {
-    if (w.empty()) return std::string();
-    int n = ::WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-    if (n <= 0) return std::string();
-    std::string s(static_cast<size_t>(n), '\0');
-    ::WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), s.data(), n, nullptr, nullptr);
-    return s;
 }
 
 // ------------------------------------------------------------------ URL
@@ -212,6 +170,8 @@ Url parseUrl(std::string_view raw) {
     return u;
 }
 
+std::string urlString(const Url& u) { return u.scheme + "://" + u.authority + u.path; }
+
 std::string resolveUrl(const Url& base, std::string_view loc) {
     const std::string l = trimAscii(loc);
     if (l.empty()) return std::string();
@@ -228,140 +188,110 @@ std::string resolveUrl(const Url& base, std::string_view loc) {
     return base.scheme + "://" + base.authority + dir + l;
 }
 
-// ------------------------------------------------------------------ 错误文本
+// ------------------------------------------------------------------ curl 基础设施
 
-std::string errText(DWORD code) {
-    const char* m = "unknown error";
-    switch (code) {
-        case ERROR_WINHTTP_TIMEOUT:                  m = "timeout"; break;
-        case ERROR_WINHTTP_NAME_NOT_RESOLVED:        m = "dns resolve failed"; break;
-        case ERROR_WINHTTP_CANNOT_CONNECT:           m = "cannot connect"; break;
-        case ERROR_WINHTTP_CONNECTION_ERROR:         m = "connection error"; break;
-        case ERROR_WINHTTP_INVALID_URL:              m = "invalid url"; break;
-        case ERROR_WINHTTP_UNRECOGNIZED_SCHEME:      m = "unrecognized scheme"; break;
-        case ERROR_WINHTTP_SECURE_FAILURE:           m = "tls/cert failure"; break;
-        case ERROR_WINHTTP_INVALID_SERVER_RESPONSE:  m = "invalid server response"; break;
-        case ERROR_WINHTTP_OPERATION_CANCELLED:      m = "operation cancelled"; break;
-        case ERROR_WINHTTP_RESEND_REQUEST:           m = "resend request"; break;
-        case ERROR_WINHTTP_INCORRECT_HANDLE_TYPE:    m = "incorrect handle type"; break;
-        case ERROR_INVALID_PARAMETER:                m = "invalid parameter"; break;
-        case ERROR_NOT_ENOUGH_MEMORY:                m = "out of memory"; break;
+void ensureCurl() {
+    static std::once_flag once;
+    std::call_once(once, [] { ::curl_global_init(CURL_GLOBAL_DEFAULT); });
+}
+
+// CURLcode → 人话。未列出的走 curl_easy_strerror。
+std::string curlErr(CURLcode c) {
+    switch (c) {
+        case CURLE_OPERATION_TIMEDOUT:        return "timeout";
+        case CURLE_COULDNT_RESOLVE_HOST:      return "dns resolve failed";
+        case CURLE_COULDNT_RESOLVE_PROXY:     return "proxy resolve failed";
+        case CURLE_COULDNT_CONNECT:           return "cannot connect";
+        case CURLE_SSL_CONNECT_ERROR:         return "tls handshake failed";
+        case CURLE_PEER_FAILED_VERIFICATION:  return "tls/cert failure";
+        case CURLE_URL_MALFORMAT:             return "invalid url";
+        case CURLE_UNSUPPORTED_PROTOCOL:      return "unrecognized scheme";
+        case CURLE_GOT_NOTHING:               return "empty server response";
+        case CURLE_RECV_ERROR:                return "connection error";
+        case CURLE_SEND_ERROR:                return "send failed";
+        case CURLE_PARTIAL_FILE:              return "incomplete body";
+        case CURLE_WRITE_ERROR:               return "write body failed";
+        case CURLE_OUT_OF_MEMORY:             return "out of memory";
+        case CURLE_ABORTED_BY_CALLBACK:       return "operation cancelled";
+        case CURLE_TOO_MANY_REDIRECTS:        return "too many redirects";
         default: break;
     }
-    return std::string(m) + " (winhttp " + std::to_string(static_cast<unsigned long>(code)) + ")";
+    return std::string(::curl_easy_strerror(c)) + " (curl " + std::to_string(static_cast<int>(c)) + ")";
 }
+
+// CURL* 的 RAII。每个请求跳一次，用完即毁。
+struct CurlHandle {
+    CURL* h = nullptr;
+    CurlHandle() : h(::curl_easy_init()) {}
+    CurlHandle(const CurlHandle&) = delete;
+    CurlHandle& operator=(const CurlHandle&) = delete;
+    ~CurlHandle() { if (h) ::curl_easy_cleanup(h); }
+    explicit operator bool() const { return h != nullptr; }
+};
+
+// curl_slist 的 RAII：头表必须活到 perform 结束。
+struct HeaderList {
+    curl_slist* l = nullptr;
+    HeaderList() = default;
+    HeaderList(const HeaderList&) = delete;
+    HeaderList& operator=(const HeaderList&) = delete;
+    ~HeaderList() { if (l) ::curl_slist_free_all(l); }
+    bool add(const std::string& line) {
+        curl_slist* n = ::curl_slist_append(l, line.c_str());
+        if (!n) return false;
+        l = n;
+        return true;
+    }
+    curl_slist* get() const { return l; }
+};
+
+// 响应头收集。curl 会把状态行和空行也喂进来，这里只留 "name: value"。
+struct HeaderSink {
+    int status = 0;
+    bool sawStatus = false;
+    std::vector<std::pair<std::string, std::string>> headers;
+};
+
+size_t headerCb(char* buffer, size_t size, size_t nitems, void* userdata) {
+    auto* sink = static_cast<HeaderSink*>(userdata);
+    const size_t n = size * nitems;
+    std::string line(buffer, n);
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
+    if (line.empty()) return n;
+
+    if (line.rfind("HTTP/", 0) == 0) {           // 状态行：HTTP/1.1 200 OK
+        const size_t sp = line.find(' ');
+        if (sp != std::string::npos) {
+            int code = 0;
+            for (size_t i = sp + 1; i < line.size() && line[i] >= '0' && line[i] <= '9'; ++i)
+                code = code * 10 + (line[i] - '0');
+            if (code >= 100) { sink->status = code; sink->sawStatus = true; }
+        }
+        return n;
+    }
+
+    const size_t c = line.find(':');
+    if (c == std::string::npos) return n;        // HTTP/2 伪头之类的残留
+    std::string name = asciiLower(trimAscii(std::string_view(line).substr(0, c)));
+    std::string value = trimAscii(std::string_view(line).substr(c + 1));
+    if (name.empty() || name[0] == ':') return n;
+    sink->headers.emplace_back(std::move(name), std::move(value));
+    return n;
+}
+
+size_t writeCb(char* ptr, size_t size, size_t nmemb, void* userdata) {
+    auto* out = static_cast<std::string*>(userdata);
+    const size_t n = size * nmemb;
+    out->append(ptr, n);
+    return n;
+}
+
+} // namespace
 
 // ------------------------------------------------------------------ 全局 Cookie
 
 std::mutex  g_cookieMutex;
 std::string g_cookie;
-
-// ------------------------------------------------------------------ 响应头
-
-void readRawHeaders(HINTERNET req, std::vector<std::pair<std::string, std::string>>& out) {
-    DWORD bytes = 0;
-    ::WinHttpQueryHeaders(req, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX,
-                          WINHTTP_NO_OUTPUT_BUFFER, &bytes, WINHTTP_NO_HEADER_INDEX);
-    if (bytes == 0) return;
-
-    std::wstring buf(static_cast<size_t>(bytes) / sizeof(wchar_t) + 2, L'\0');
-    DWORD got = static_cast<DWORD>(buf.size() * sizeof(wchar_t));
-    if (!::WinHttpQueryHeaders(req, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX,
-                               buf.data(), &got, WINHTTP_NO_HEADER_INDEX))
-        return;
-    buf.resize(static_cast<size_t>(got) / sizeof(wchar_t));
-
-    const std::string raw = wideToUtf8(buf);
-    size_t pos = 0;
-    bool   firstLine = true;
-    while (pos < raw.size()) {
-        size_t nl = raw.find('\n', pos);
-        std::string line = raw.substr(pos, (nl == std::string::npos) ? std::string::npos : nl - pos);
-        pos = (nl == std::string::npos) ? raw.size() : nl + 1;
-        while (!line.empty() && (line.back() == '\r' || line.back() == '\n' || line.back() == '\0')) line.pop_back();
-        if (line.empty()) continue;
-        if (firstLine) {
-            firstLine = false;
-            if (line.rfind("HTTP/", 0) == 0) continue; // 状态行
-        }
-        const size_t c = line.find(':');
-        if (c == std::string::npos) continue;
-        std::string name = asciiLower(trimAscii(std::string_view(line).substr(0, c)));
-        std::string value = trimAscii(std::string_view(line).substr(c + 1));
-        if (name.empty()) continue;
-        out.emplace_back(std::move(name), std::move(value));
-    }
-}
-
-} // namespace
-
-// ------------------------------------------------------------------ 超时看门狗
-//
-// 实测：这台机器上的 WinHTTP 会忽略 WinHttpSetTimeouts 的 connect 超时，
-// 对不可达地址固定等满约 4000ms 才回 ERROR_WINHTTP_TIMEOUT —— 也就是说
-// 光靠 SetTimeouts 无法保证 req.timeoutMs 是上限。
-// 已验证跨线程 WinHttpCloseHandle 能立刻打断阻塞中的调用（返回 12017
-// ERROR_WINHTTP_OPERATION_CANCELLED），所以这里用一个小看门狗兜底。
-namespace {
-
-class CallWatchdog {
-public:
-    CallWatchdog() = default;
-    CallWatchdog(const CallWatchdog&) = delete;
-    CallWatchdog& operator=(const CallWatchdog&) = delete;
-    ~CallWatchdog() { stop(); }
-
-    // 对 h 起一个 deadline 看门狗；超时后从看门狗线程关掉 h。
-    void arm(HINTERNET h, unsigned long long deadline) {
-        stop();
-        target_.store(h, std::memory_order_release);
-        deadline_.store(deadline, std::memory_order_release);
-        fireTime_.store(0, std::memory_order_release);
-        armed_.store(true, std::memory_order_release);
-        worker_ = std::thread([this] { loop(); });
-    }
-
-    // 取消看门狗；返回它是否真的掐过句柄（调用方据此判断本次失败是不是超时）。
-    bool stop() {
-        bool fired = fireTime_.load(std::memory_order_acquire) != 0;
-        if (worker_.joinable()) {
-            armed_.store(false, std::memory_order_release);
-            worker_.join();
-        }
-        return fired;
-    }
-
-    bool fired() const { return fireTime_.load(std::memory_order_acquire) != 0; }
-
-    // 传输有进展时把 deadline 往后推（慢但活着的下载不算超时）
-    void extend(unsigned long long deadline) {
-        if (worker_.joinable() && !fired())
-            deadline_.store(deadline, std::memory_order_release);
-    }
-
-private:
-    void loop() {
-        while (armed_.load(std::memory_order_acquire)) {
-            const unsigned long long now = ::GetTickCount64();
-            const unsigned long long dl = deadline_.load(std::memory_order_acquire);
-            if (now >= dl) {
-                HINTERNET h = target_.load(std::memory_order_acquire);
-                if (h) ::WinHttpCloseHandle(h);
-                fireTime_.store(now ? now : 1, std::memory_order_release);
-                return;
-            }
-            ::Sleep(static_cast<DWORD>(dl - now > 20 ? 20 : (dl - now > 0 ? dl - now : 1)));
-        }
-    }
-
-    std::thread               worker_;
-    std::atomic<HINTERNET>    target_{ nullptr };
-    std::atomic<unsigned long long> deadline_{ 0 };
-    std::atomic<unsigned long long> fireTime_{ 0 };
-    std::atomic<bool>         armed_{ false };
-};
-
-} // namespace
 
 // ------------------------------------------------------------------ headerValue
 
@@ -391,168 +321,116 @@ HttpResponse httpPerform(const HttpRequest& req) {
     if (timeout < 500) timeout = 500;
 
     bool haveCookieHeader = false;
-    bool haveAcceptEnc = false;
     bool haveContentType = false;
+    // accept-encoding 不自己加进 header 列表（见下面的 add 循环里那条 continue），
+    // 统一走 CURLOPT_ACCEPT_ENCODING：那条既发头又让 curl 自己解压，
+    // 两边都加会出现重复头，而且解压就成了我们自己的活。
+    std::string acceptEnc = "gzip, deflate";
     for (const auto& kv : req.headers) {
         if (iequals(kv.first, "cookie")) haveCookieHeader = true;
-        else if (iequals(kv.first, "accept-encoding")) haveAcceptEnc = true;
+        else if (iequals(kv.first, "accept-encoding")) acceptEnc = trimAscii(kv.second);
         else if (iequals(kv.first, "content-type")) haveContentType = true;
     }
     std::string autoCookie = haveCookieHeader ? std::string() : httpGlobalCookieSnapshot();
 
-    const std::wstring ua = utf8ToWide(kDefaultUA);
-    Handle session(::WinHttpOpen(ua.c_str(),
-                                 req.noProxy ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
-    if (!session) {
-        resp.error = "WinHttpOpen failed: " + errText(::GetLastError());
-        return resp;
-    }
+    ensureCurl();
 
-    const int tResolve = (timeout / 4) > 0 ? timeout / 4 : 1;    const int tConnect = (timeout / 2) > 0 ? timeout / 2 : 1;
-    ::WinHttpSetTimeouts(session.get(), tResolve, tConnect, timeout, timeout);
-    {
-        // WinHTTP 默认连接重试 3 次，会把 connect 超时放大成 4 倍；
-        // 这里不重试，保证 timeoutMs 是真的上限。
-        DWORD retries = 0;
-        ::WinHttpSetOption(session.get(), WINHTTP_OPTION_CONNECT_RETRIES, &retries, sizeof(retries));
-    }
-    const unsigned long long deadline = ::GetTickCount64() + static_cast<unsigned long long>(timeout);
-
-    // 每跳按剩余预算重设 send/receive：resolve+connect 用掉的时间不再另外白给。
-    // 四个相位都给「剩余预算」而不是分摊值 —— WinHTTP 的四个超时是每个相位
-    // 独立计时的，分摊会让总耗时变成几倍；给剩余量则任一相位卡住就吃掉整个
-    // 预算，整体耗时 ≈ timeoutMs。
-    auto applyRemainingBudget = [&](HINTERNET s) {
-        const unsigned long long now = ::GetTickCount64();
-        int remain = (now < deadline) ? static_cast<int>(deadline - now) : 0;
-        if (remain < 200) remain = 200;
-        ::WinHttpSetTimeouts(s, remain, remain, remain, remain);
-    };
-
-    bool decompOk = false;
+    // curl 的超时语义与 WinHTTP 不同：CONNECTTIMEOUT 管建连，LOW_SPEED 管「建连后多久没有
+    // 新数据」。两者合起来正好是原来那套「timeoutMs 是上界、但有进展就继续」的行为，
+    // 不需要再自己起看门狗线程。
+    const long lowSpeedSec = std::max(1, timeout / 1000);
 
     for (int hop = 0; hop <= kMaxRedirects; ++hop) {
         resp.finalUrl = curUrl;
 
-        const std::wstring hostW = utf8ToWide(u.host);
-        const std::wstring pathW = utf8ToWide(u.path.empty() ? std::string("/") : u.path);
-        const std::wstring methodW = utf8ToWide(method);
-
-        Handle conn(::WinHttpConnect(session.get(), hostW.c_str(), u.port, 0));
-        if (!conn) {
-            resp.error = "connect " + u.host + ":" + std::to_string(static_cast<unsigned>(u.port)) +
-                         " failed: " + errText(::GetLastError());
+        CurlHandle curl;
+        if (!curl) {
+            resp.error = "curl_easy_init failed";
             return resp;
         }
+        CURL* h = curl.h;
 
-        Handle request(::WinHttpOpenRequest(conn.get(), methodW.c_str(), pathW.c_str(), nullptr,
-                                            WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-                                            u.secure ? WINHTTP_FLAG_SECURE : 0));
-        if (!request) {
-            resp.error = "WinHttpOpenRequest failed: " + errText(::GetLastError());
-            return resp;
-        }
-
-        if (u.secure && req.insecureTls) {
-            DWORD flags = SECURITY_FLAG_IGNORE_UNKNOWN_CA | SECURITY_FLAG_IGNORE_CERT_DATE_INVALID |
-                          SECURITY_FLAG_IGNORE_CERT_CN_INVALID | SECURITY_FLAG_IGNORE_CERT_WRONG_USAGE;
-            if (!::WinHttpSetOption(request.get(), WINHTTP_OPTION_SECURITY_FLAGS, &flags, sizeof(flags))) {
-                // 老系统上只允许在 session 层设置，退一步再试
-                ::WinHttpSetOption(session.get(), WINHTTP_OPTION_SECURITY_FLAGS, &flags, sizeof(flags));
-            }
-        }
-
-        {
-            // 重定向自己跟，才能改写 Cookie / method
-            DWORD never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
-            if (!::WinHttpSetOption(request.get(), WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof(never)))
-                ::WinHttpSetOption(session.get(), WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof(never));
-        }
-
-        {
-            // 关掉 WinHTTP 自带的 cookie 容器：Cookie 由我们自己统一管，
-            // 不需要它把 Set-Cookie 吞进会话里。
-            DWORD f = WINHTTP_DISABLE_COOKIES;
-            ::WinHttpSetOption(session.get(), WINHTTP_OPTION_DISABLE_FEATURE, &f, sizeof(f));
-        }
-
-        {
-            // 每个请求句柄都要重设：重定向会新建 handle，选项不继承
-            DWORD dz = WINHTTP_DECOMPRESSION_FLAG_ALL;
-            decompOk = ::WinHttpSetOption(request.get(), WINHTTP_OPTION_DECOMPRESSION, &dz, sizeof(dz)) != FALSE;
-        }
-
-        auto addHeader = [&](std::string_view name, std::string_view value) -> bool {
-            std::string n = trimAscii(name);
-            std::string v = trimAscii(value);
-            if (n.empty()) return true;
-            std::wstring line = utf8ToWide(n) + L": " + utf8ToWide(v);
-            return ::WinHttpAddRequestHeaders(request.get(), line.c_str(),
-                                              static_cast<DWORD>(line.size()), WINHTTP_ADDREQ_FLAG_ADD) != FALSE;
-        };
-
+        HeaderList hdrs;
         bool uaSent = false;
         for (const auto& kv : req.headers) {
-            if (!addHeader(kv.first, kv.second)) {
-                resp.error = "add header '" + kv.first + "' failed: " + errText(::GetLastError());
+            const std::string n = trimAscii(kv.first);
+            if (n.empty()) continue;
+            if (iequals(n, "accept-encoding")) continue;   // 交给 CURLOPT_ACCEPT_ENCODING
+            if (!hdrs.add(n + ": " + trimAscii(kv.second))) {
+                resp.error = "add header '" + kv.first + "' failed";
                 return resp;
             }
-            if (!uaSent && iequals(kv.first, "user-agent")) uaSent = true;
+            if (iequals(n, "user-agent")) uaSent = true;
         }
-        if (!uaSent) addHeader("User-Agent", kDefaultUA);
-        if (!haveCookieHeader && !autoCookie.empty()) addHeader("Cookie", autoCookie);
-        if (decompOk && !haveAcceptEnc) addHeader("Accept-Encoding", "gzip, deflate");
-        if (!req.contentType.empty() && !haveContentType) addHeader("Content-Type", req.contentType);
+        if (!uaSent && !hdrs.add(std::string("User-Agent: ") + kDefaultUA)) {
+            resp.error = "add header 'user-agent' failed";
+            return resp;
+        }
+        if (!haveCookieHeader && !autoCookie.empty() && !hdrs.add("Cookie: " + autoCookie)) {
+            resp.error = "add header 'cookie' failed";
+            return resp;
+        }
+        if (!req.contentType.empty() && !haveContentType &&
+            !hdrs.add("Content-Type: " + trimAscii(req.contentType))) {
+            resp.error = "add header 'content-type' failed";
+            return resp;
+        }
+        if (!body.empty()) hdrs.add("Expect:");   // 别让 curl 发 100-continue
 
-        void* bodyPtr = body.empty() ? static_cast<void*>(nullptr) : static_cast<void*>(body.data());
-        const DWORD bodyLen = static_cast<DWORD>(body.size());
+        HeaderSink sink;
+        std::string out;
 
-        applyRemainingBudget(session.get());
-        CallWatchdog wd;
-        wd.arm(request.get(), deadline);
-        const BOOL sent = ::WinHttpSendRequest(request.get(), WINHTTP_NO_ADDITIONAL_HEADERS, 0,
-                                               bodyPtr, bodyLen, bodyLen, 0);
-        const DWORD sendErr = sent ? 0 : ::GetLastError();
-        const bool wdFiredSend = wd.stop();
-        if (wdFiredSend) request.detach(); // 句柄已被看门狗关掉，避免二次 CloseHandle
-        if (!sent) {
-            if (wdFiredSend || sendErr == ERROR_WINHTTP_TIMEOUT || sendErr == ERROR_WINHTTP_OPERATION_CANCELLED)
-                resp.error = "send request timed out within " + std::to_string(timeout) + "ms";
+        ::curl_easy_setopt(h, CURLOPT_URL, urlString(u).c_str());
+        ::curl_easy_setopt(h, CURLOPT_HTTPHEADER, hdrs.get());
+        ::curl_easy_setopt(h, CURLOPT_HEADERFUNCTION, headerCb);
+        ::curl_easy_setopt(h, CURLOPT_HEADERDATA, &sink);
+        ::curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, writeCb);
+        ::curl_easy_setopt(h, CURLOPT_WRITEDATA, &out);
+        ::curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
+        ::curl_easy_setopt(h, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(timeout));
+        ::curl_easy_setopt(h, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        ::curl_easy_setopt(h, CURLOPT_LOW_SPEED_TIME, lowSpeedSec);
+        ::curl_easy_setopt(h, CURLOPT_ACCEPT_ENCODING, acceptEnc.c_str());
+        // 重定向自己跟：只有自己跟才能按跨域丢 Cookie、307/308 保留 body
+        ::curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, 0L);
+        if (req.insecureTls) {
+            ::curl_easy_setopt(h, CURLOPT_SSL_VERIFYPEER, 0L);
+            ::curl_easy_setopt(h, CURLOPT_SSL_VERIFYHOST, 0L);
+        }
+        if (req.noProxy) {
+            ::curl_easy_setopt(h, CURLOPT_PROXY, "");     // 空串 = 直连
+            ::curl_easy_setopt(h, CURLOPT_NOPROXY, "*");
+        }
+
+        if (!body.empty()) {
+            ::curl_easy_setopt(h, CURLOPT_POSTFIELDS, body.data());
+            ::curl_easy_setopt(h, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(body.size()));
+            ::curl_easy_setopt(h, CURLOPT_CUSTOMREQUEST, method.c_str());
+        } else if (!iequals(method, "GET")) {
+            ::curl_easy_setopt(h, CURLOPT_CUSTOMREQUEST, method.c_str());
+            ::curl_easy_setopt(h, CURLOPT_POSTFIELDS, "");          // 让 curl 不自己塞 Content-Length
+            ::curl_easy_setopt(h, CURLOPT_POSTFIELDSIZE, 0L);
+            if (iequals(method, "HEAD")) ::curl_easy_setopt(h, CURLOPT_NOBODY, 1L);
+        }
+
+        const CURLcode rc = ::curl_easy_perform(h);
+
+        if (rc != CURLE_OK) {
+            if (rc == CURLE_OPERATION_TIMEDOUT)
+                resp.error = "request timed out within " + std::to_string(timeout) + "ms";
             else
-                resp.error = "send request failed: " + errText(sendErr);
+                resp.error = std::string("request failed: ") + curlErr(rc);
             return resp;
         }
 
-        applyRemainingBudget(session.get());
-        wd.arm(request.get(), deadline);
-        const BOOL recvd = ::WinHttpReceiveResponse(request.get(), nullptr);
-        const DWORD recvErr = recvd ? 0 : ::GetLastError();
-        const bool wdFiredRecv = wd.stop();
-        if (wdFiredRecv) request.detach();
-        if (!recvd) {
-            if (wdFiredRecv || recvErr == ERROR_WINHTTP_TIMEOUT || recvErr == ERROR_WINHTTP_OPERATION_CANCELLED)
-                resp.error = "receive response timed out within " + std::to_string(timeout) + "ms";
-            else
-                resp.error = "receive response failed: " + errText(recvErr);
-            return resp;
-        }
-
-        DWORD status = 0;
-        DWORD sz = sizeof(status);
-        if (!::WinHttpQueryHeaders(request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                                   WINHTTP_HEADER_NAME_BY_INDEX, &status, &sz, WINHTTP_NO_HEADER_INDEX)) {
-            resp.error = "query status code failed: " + errText(::GetLastError());
-            return resp;
-        }
-
-        std::vector<std::pair<std::string, std::string>> hdrs;
-        readRawHeaders(request.get(), hdrs);
+        long status = 0;
+        ::curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
+        if (status <= 0) status = sink.status;
 
         // ---- 手动重定向 ----
         if (req.followRedirect && status >= 300 && status < 400 && hop < kMaxRedirects) {
             std::string loc;
-            for (const auto& kv : hdrs)
+            for (const auto& kv : sink.headers)
                 if (iequals(kv.first, "location")) { loc = kv.second; break; }
 
             if (!loc.empty()) {
@@ -560,7 +438,7 @@ HttpResponse httpPerform(const HttpRequest& req) {
                 const Url nu = parseUrl(next);
                 if (!nu.valid) {
                     resp.status = static_cast<int>(status);
-                    resp.headers = std::move(hdrs);
+                    resp.headers = std::move(sink.headers);
                     resp.error = "bad redirect target: " + loc;
                     return resp;
                 }
@@ -576,36 +454,9 @@ HttpResponse httpPerform(const HttpRequest& req) {
         }
 
         resp.status = static_cast<int>(status);
-        resp.headers = std::move(hdrs);
-
-        std::string out;
-        std::vector<char> chunk(64 * 1024);
-        // 读响应体阶段重新按 timeoutMs 给满预算：这里可能是个大文件，
-        // 不能拿“剩余预算”去卡它（前面的重定向已经花掉多少与此无关）。
-        ::WinHttpSetTimeouts(session.get(), tResolve, tConnect, timeout, timeout);
-        wd.arm(request.get(), ::GetTickCount64() + static_cast<unsigned long long>(timeout));
-        for (;;) {
-            DWORD got = 0;
-            if (!::WinHttpReadData(request.get(), chunk.data(), static_cast<DWORD>(chunk.size()), &got)) {
-                const DWORD rdErr = ::GetLastError();
-                if (wd.stop()) {
-                    request.detach();
-                    resp.error = "read body timed out within " + std::to_string(timeout) + "ms";
-                } else if (rdErr == ERROR_WINHTTP_TIMEOUT || rdErr == ERROR_WINHTTP_OPERATION_CANCELLED) {
-                    resp.error = "read body timed out within " + std::to_string(timeout) + "ms";
-                } else {
-                    resp.error = "read body failed: " + errText(rdErr);
-                }
-                break;
-            }
-            if (got == 0) break;
-            out.append(chunk.data(), static_cast<size_t>(got));
-            // 有进展就把看门狗往后推：慢但一直有数据的传输不算超时
-            wd.extend(::GetTickCount64() + static_cast<unsigned long long>(timeout));
-        }
-        if (wd.stop()) request.detach();
+        resp.headers = std::move(sink.headers);
         resp.body = std::move(out);
-        resp.ok = resp.error.empty() && status >= 200 && status < 300;
+        resp.ok = status >= 200 && status < 300;
         return resp;
     }
 

@@ -1,0 +1,865 @@
+[
+  {
+    "ts": "2026-12-08 18:53:42",
+    "commit": "ef2f6a7+dirty",
+    "passed": 7,
+    "total": 7,
+    "dur": 27.0,
+    "steps": [
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.2,
+        "log": "build\\out\\verify\\20261208-185315\\00-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.4,
+        "log": "build\\out\\verify\\20261208-185315\\01-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 22.7,
+        "log": "build\\out\\verify\\20261208-185315\\02-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 3.5,
+        "log": "build\\out\\verify\\20261208-185315\\03-网络层回归.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-185315\\04-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-185315\\05-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-185315\\06-remux 字节比对.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-08 18:57:38",
+    "commit": "ef2f6a7+dirty",
+    "passed": 9,
+    "total": 9,
+    "dur": 108.8,
+    "steps": [
+      {
+        "name": "构建",
+        "code": 0,
+        "dur": 77.8,
+        "log": "build\\out\\verify\\20261208-185549\\00-构建.log"
+      },
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.2,
+        "log": "build\\out\\verify\\20261208-185549\\01-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261208-185549\\02-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 20.2,
+        "log": "build\\out\\verify\\20261208-185549\\03-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 3.3,
+        "log": "build\\out\\verify\\20261208-185549\\04-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 6.8,
+        "log": "build\\out\\verify\\20261208-185549\\05-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-185549\\06-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-185549\\07-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-185549\\08-remux 字节比对.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-08 19:03:12",
+    "commit": "ef2f6a7+dirty",
+    "passed": 8,
+    "total": 8,
+    "dur": 26.0,
+    "steps": [
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-190246\\00-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.2,
+        "log": "build\\out\\verify\\20261208-190246\\01-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 17.0,
+        "log": "build\\out\\verify\\20261208-190246\\02-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 3.1,
+        "log": "build\\out\\verify\\20261208-190246\\03-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 5.5,
+        "log": "build\\out\\verify\\20261208-190246\\04-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-190246\\05-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-190246\\06-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-190246\\07-remux 字节比对.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-08 19:04:42",
+    "commit": "ef2f6a7+dirty",
+    "passed": 8,
+    "total": 8,
+    "dur": 27.7,
+    "steps": [
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-190414\\00-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.2,
+        "log": "build\\out\\verify\\20261208-190414\\01-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 17.6,
+        "log": "build\\out\\verify\\20261208-190414\\02-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 4.0,
+        "log": "build\\out\\verify\\20261208-190414\\03-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 5.7,
+        "log": "build\\out\\verify\\20261208-190414\\04-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-190414\\05-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-190414\\06-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-190414\\07-remux 字节比对.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-08 19:08:47",
+    "commit": "ef2f6a7+dirty",
+    "passed": 9,
+    "total": 9,
+    "dur": 84.4,
+    "steps": [
+      {
+        "name": "构建",
+        "code": 0,
+        "dur": 58.2,
+        "log": "build\\out\\verify\\20261208-190723\\00-构建.log"
+      },
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-190723\\01-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.2,
+        "log": "build\\out\\verify\\20261208-190723\\02-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 17.2,
+        "log": "build\\out\\verify\\20261208-190723\\03-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 3.0,
+        "log": "build\\out\\verify\\20261208-190723\\04-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 5.6,
+        "log": "build\\out\\verify\\20261208-190723\\05-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-190723\\06-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-190723\\07-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-190723\\08-remux 字节比对.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-08 19:10:25",
+    "commit": "ef2f6a7+dirty",
+    "passed": 8,
+    "total": 8,
+    "dur": 30.8,
+    "steps": [
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.2,
+        "log": "build\\out\\verify\\20261208-190954\\00-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261208-190954\\01-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 20.1,
+        "log": "build\\out\\verify\\20261208-190954\\02-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 3.3,
+        "log": "build\\out\\verify\\20261208-190954\\03-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 6.7,
+        "log": "build\\out\\verify\\20261208-190954\\04-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-190954\\05-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-190954\\06-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-190954\\07-remux 字节比对.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-08 20:02:19",
+    "commit": "ef2f6a7+dirty",
+    "passed": 9,
+    "total": 9,
+    "dur": 85.2,
+    "steps": [
+      {
+        "name": "构建",
+        "code": 0,
+        "dur": 59.1,
+        "log": "build\\out\\verify\\20261208-200054\\00-构建.log"
+      },
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.2,
+        "log": "build\\out\\verify\\20261208-200054\\01-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261208-200054\\02-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 16.3,
+        "log": "build\\out\\verify\\20261208-200054\\03-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 3.6,
+        "log": "build\\out\\verify\\20261208-200054\\04-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 5.5,
+        "log": "build\\out\\verify\\20261208-200054\\05-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-200054\\06-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-200054\\07-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-200054\\08-remux 字节比对.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-08 20:04:58",
+    "commit": "ef2f6a7+dirty",
+    "passed": 10,
+    "total": 10,
+    "dur": 90.7,
+    "steps": [
+      {
+        "name": "构建",
+        "code": 0,
+        "dur": 58.5,
+        "log": "build\\out\\verify\\20261208-200327\\00-构建.log"
+      },
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.2,
+        "log": "build\\out\\verify\\20261208-200327\\01-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261208-200327\\02-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 17.4,
+        "log": "build\\out\\verify\\20261208-200327\\03-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 7.6,
+        "log": "build\\out\\verify\\20261208-200327\\04-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 6.5,
+        "log": "build\\out\\verify\\20261208-200327\\05-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-200327\\06-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-200327\\07-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-200327\\08-remux 字节比对.log"
+      },
+      {
+        "name": "remux 取消",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-200327\\09-remux 取消.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-08 20:07:16",
+    "commit": "ef2f6a7+dirty",
+    "passed": 10,
+    "total": 10,
+    "dur": 89.1,
+    "steps": [
+      {
+        "name": "构建",
+        "code": 0,
+        "dur": 61.4,
+        "log": "build\\out\\verify\\20261208-200547\\00-构建.log"
+      },
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-200547\\01-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.2,
+        "log": "build\\out\\verify\\20261208-200547\\02-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 17.4,
+        "log": "build\\out\\verify\\20261208-200547\\03-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 4.1,
+        "log": "build\\out\\verify\\20261208-200547\\04-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 5.8,
+        "log": "build\\out\\verify\\20261208-200547\\05-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-200547\\06-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-200547\\07-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-200547\\08-remux 字节比对.log"
+      },
+      {
+        "name": "remux 取消",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-200547\\09-remux 取消.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-08 20:09:57",
+    "commit": "ef2f6a7+dirty",
+    "passed": 9,
+    "total": 10,
+    "dur": 97.6,
+    "steps": [
+      {
+        "name": "构建",
+        "code": 1,
+        "dur": 69.7,
+        "log": "build\\out\\verify\\20261208-200819\\00-构建.log"
+      },
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-200819\\01-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261208-200819\\02-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 18.6,
+        "log": "build\\out\\verify\\20261208-200819\\03-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 2.6,
+        "log": "build\\out\\verify\\20261208-200819\\04-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 6.1,
+        "log": "build\\out\\verify\\20261208-200819\\05-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-200819\\06-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-200819\\07-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-200819\\08-remux 字节比对.log"
+      },
+      {
+        "name": "remux 取消",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-200819\\09-remux 取消.log"
+      }
+    ],
+    "regressed": [
+      "构建"
+    ],
+    "fixed": [],
+    "failures": [
+      {
+        "name": "构建",
+        "code": 1,
+        "log": "build\\out\\verify\\20261208-200819\\00-构建.log",
+        "tail": "2 warnings generated.\nE:/bilidown-native/src/ui/shell.cpp:23:9: warning: unknown pragma ignored [-Wunknown-pragmas]\n   23 | #pragma comment(lib, \"dwmapi.lib\")\n      |         ^\nIn file included from E:/bilidown-native/src/ui/shell.cpp:1:\nE:\\bilidown-native\\src/ui/shell.h:97:11: warning: private field 'scrollSearch_' is not used [-Wunused-private-field]\n   97 |     float scrollSearch_ = 0, scrollDownload_ = 0, scrollSetting_ = 0;\n      |           ^\nE:\\bilidown-native\\src/ui/shell.h:97:30: warning: private field 'scrollDownload_' is not used [-Wunused-private-field]\n   97 |     float scrollSearch_ = 0, scrollDownload_ = 0, scrollSetting_ = 0;\n      |                              ^\nE:\\bilidown-native\\src/ui/shell.h:97:51: warning: private field 'scrollSetting_' is not used [-Wunused-private-field]\n   97 |     float scrollSearch_ = 0, scrollDownload_ = 0, scrollSetting_ = 0;\n      |                                                   ^\nE:\\bilidown-native\\src/ui/shell.h:123:11: warning: private field 'dragging_' is not used [-Wunused-private-field]\n  123 |     bool  dragging_ = false;\n      |           ^\nE:\\bilidown-native\\src/ui/shell.h:124:11: warning: private field 'dragStart_' is not used [-Wunused-private-field]\n  124 |     POINT dragStart_{};\n      |           ^\nE:\\bilidown-native\\src/ui/shell.h:128:18: warning: private field 'lastClipCheck_' is not used [-Wunused-private-field]\n  128 |     double       lastClipCheck_ = 0.0;\n      |                  ^\n7 warnings generated.\n[BUILD FAILED]"
+      }
+    ],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-08 20:12:48",
+    "commit": "ef2f6a7+dirty",
+    "passed": 10,
+    "total": 10,
+    "dur": 96.6,
+    "steps": [
+      {
+        "name": "构建",
+        "code": 0,
+        "dur": 62.9,
+        "log": "build\\out\\verify\\20261208-201111\\00-构建.log"
+      },
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261208-201111\\01-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.2,
+        "log": "build\\out\\verify\\20261208-201111\\02-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 22.9,
+        "log": "build\\out\\verify\\20261208-201111\\03-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 3.1,
+        "log": "build\\out\\verify\\20261208-201111\\04-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 7.1,
+        "log": "build\\out\\verify\\20261208-201111\\05-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-201111\\06-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-201111\\07-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-201111\\08-remux 字节比对.log"
+      },
+      {
+        "name": "remux 取消",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-201111\\09-remux 取消.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [
+      "构建"
+    ],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-08 20:28:22",
+    "commit": "ef2f6a7+dirty",
+    "passed": 10,
+    "total": 10,
+    "dur": 90.9,
+    "steps": [
+      {
+        "name": "构建",
+        "code": 0,
+        "dur": 61.6,
+        "log": "build\\out\\verify\\20261208-202651\\00-构建.log"
+      },
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261208-202651\\01-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261208-202651\\02-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 18.1,
+        "log": "build\\out\\verify\\20261208-202651\\03-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 4.4,
+        "log": "build\\out\\verify\\20261208-202651\\04-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 6.0,
+        "log": "build\\out\\verify\\20261208-202651\\05-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-202651\\06-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-202651\\07-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261208-202651\\08-remux 字节比对.log"
+      },
+      {
+        "name": "remux 取消",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261208-202651\\09-remux 取消.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  }
+]

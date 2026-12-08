@@ -33,3 +33,10 @@ cookie*
 .idea/
 Thumbs.db
 desktop.ini
+
+# ── 校验工具的中间物 ───────────────────────────────────────
+# exe 由 .bat/.py 每次重编，入库只是几 MB 一坨二进制垃圾；
+# __pycache__ 是 Python 自己吐的，跟源码无关。
+__pycache__/
+/tools/verify/nettest.exe
+/tools/verify/remuxtest.exe

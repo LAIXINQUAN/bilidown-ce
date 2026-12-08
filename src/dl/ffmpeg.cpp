@@ -137,12 +137,16 @@ int64_t parseI64(std::string_view s) {
 
 // ---------------------------------------------------------------- 子进程执行
 
+// runProcessImpl 在取消时返回的退出码，和 ffmpeg 自己的失败码区分开。
+constexpr int kExitCanceled = -2;
+
 // 统一实现：stdout + stderr 同一匿名管道；边上边读（PeekNamedPipe 轮询避免死锁）。
 // onLine 收到按 '\n' 切好的完整行（不含 '\r'），供 -progress 解析用。
 int runProcessImpl(const std::wstring& cmdLine,
                    std::string* out,
                    int timeoutMs,
-                   const std::function<void(std::string_view)>& onLine) {
+                   const std::function<void(std::string_view)>& onLine,
+                   const CancelCheck& cancel = nullptr) {
     if (cmdLine.empty()) return -1;
 
     SECURITY_ATTRIBUTES sa{};
@@ -198,6 +202,8 @@ int runProcessImpl(const std::wstring& cmdLine,
     const DWORD started = GetTickCount();
     char buf[8192];
     bool timedOut = false;
+    bool aborted = false;
+    DWORD lastCancelCheck = GetTickCount();
 
     for (;;) {
         DWORD avail = 0;
@@ -224,6 +230,20 @@ int runProcessImpl(const std::wstring& cmdLine,
             timedOut = true;
             break;
         }
+        // 取消：10ms 节流一次（这个循环本来就是 10ms 轮），置位就杀子进程。
+        // 混流/转码都是子进程在干活，杀掉它才是真的「停下来」。
+        if (cancel) {
+            const DWORD now = GetTickCount();
+            if ((DWORD)(now - lastCancelCheck) >= 10) {
+                lastCancelCheck = now;
+                if (cancel()) {
+                    TerminateProcess(pi.hProcess, 1);
+                    WaitForSingleObject(pi.hProcess, 2000);
+                    aborted = true;
+                    break;
+                }
+            }
+        }
     }
 
     if (!pend.empty() && onLine) onLine(pend);
@@ -231,6 +251,7 @@ int runProcessImpl(const std::wstring& cmdLine,
     DWORD exitCode = 0;
     GetExitCodeProcess(pi.hProcess, &exitCode);
     if (timedOut && exitCode == 0) exitCode = 1;
+    if (aborted) exitCode = kExitCanceled;
 
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
@@ -289,8 +310,9 @@ FFmpegInfo locateFFmpeg() {
     return info;
 }
 
-int runProcess(const std::wstring& cmdLine, std::string* out, int timeoutMs) {
-    return runProcessImpl(cmdLine, out, timeoutMs, nullptr);
+int runProcess(const std::wstring& cmdLine, std::string* out, int timeoutMs,
+               const CancelCheck& cancel) {
+    return runProcessImpl(cmdLine, out, timeoutMs, nullptr, cancel);
 }
 
 int runFFmpegMerge(const std::wstring& ffmpeg,
@@ -298,7 +320,8 @@ int runFFmpegMerge(const std::wstring& ffmpeg,
                    const std::wstring& audio,
                    const std::wstring& out,
                    std::function<void(double)> onPercent,
-                   std::string* logOut) {
+                   std::string* logOut,
+                   const CancelCheck& cancel) {
     if (logOut) logOut->clear();
     if (ffmpeg.empty() || video.empty() || out.empty()) {
         if (logOut) *logOut = "runFFmpegMerge: empty ffmpeg/video/out argument";
@@ -375,14 +398,14 @@ int runFFmpegMerge(const std::wstring& ffmpeg,
     std::wstring cmd =
         quote(ffmpeg) + L" -y -hide_banner -nostdin -loglevel warning -progress pipe:1" + body;
     std::string log;
-    int rc = runProcessImpl(cmd, &log, 0, onLine);
+    int rc = runProcessImpl(cmd, &log, 0, onLine, cancel);
 
     // 兜底：PATH 里可能躺着 2013 年的老 ffmpeg，不认 -hide_banner / -progress。
     // 去掉这两个开关重试一次，此时没有实时进度，只能 0 -> 100。
-    if (rc != 0 && looksUnsupported(log)) {
+    if (rc != 0 && rc != kExitCanceled && looksUnsupported(log)) {
         std::string log2;
         std::wstring cmd2 = quote(ffmpeg) + L" -y -nostdin -loglevel warning" + body;
-        rc = runProcessImpl(cmd2, &log2, 0, nullptr);
+        rc = runProcessImpl(cmd2, &log2, 0, nullptr, cancel);
         log += "\n[retried without -hide_banner/-progress]\n";
         log += log2;
     }
@@ -402,7 +425,8 @@ int runFFmpegToMp3(const std::wstring& ffmpeg,
                    const std::wstring& audioIn,
                    const std::wstring& outMp3,
                    std::function<void(double)> onPercent,
-                   std::string* logOut) {
+                   std::string* logOut,
+                   const CancelCheck& cancel) {
     if (logOut) logOut->clear();
     if (ffmpeg.empty() || audioIn.empty() || outMp3.empty()) {
         if (logOut) *logOut = "runFFmpegToMp3: empty ffmpeg/audio/out argument";
@@ -467,12 +491,12 @@ int runFFmpegToMp3(const std::wstring& ffmpeg,
     std::wstring cmd =
         quote(ffmpeg) + L" -y -hide_banner -nostdin -loglevel warning -progress pipe:1" + body;
     std::string log;
-    int rc = runProcessImpl(cmd, &log, 0, onLine);
+    int rc = runProcessImpl(cmd, &log, 0, onLine, cancel);
 
-    if (rc != 0 && looksUnsupported(log)) {
+    if (rc != 0 && rc != kExitCanceled && looksUnsupported(log)) {
         std::string log2;
         std::wstring cmd2 = quote(ffmpeg) + L" -y -nostdin -loglevel warning" + body;
-        rc = runProcessImpl(cmd2, &log2, 0, nullptr);
+        rc = runProcessImpl(cmd2, &log2, 0, nullptr, cancel);
         log += "\n[retried without -hide_banner/-progress]\n";
         log += log2;
     }

@@ -1,0 +1,54 @@
+# 回归记录
+
+由 `tools/verify/run-all.bat` 自动追加，**不要手改**（下次运行会整份重渲染）。
+机器可读的真源在 `verify-history.json`，本文件只是视图。
+
+| 时间 | 提交 | 结果 | 耗时 | 说明 |
+|---|---|---|---|---|
+| 2026-12-08 18:53:42 | `ef2f6a7+dirty` | ✅ 7/7 | 27.0s | — |
+| 2026-12-08 18:57:38 | `ef2f6a7+dirty` | ✅ 9/9 | 108.8s | — |
+| 2026-12-08 19:03:12 | `ef2f6a7+dirty` | ✅ 8/8 | 26.0s | — |
+| 2026-12-08 19:04:42 | `ef2f6a7+dirty` | ✅ 8/8 | 27.7s | — |
+| 2026-12-08 19:08:47 | `ef2f6a7+dirty` | ✅ 9/9 | 84.4s | — |
+| 2026-12-08 19:10:25 | `ef2f6a7+dirty` | ✅ 8/8 | 30.8s | — |
+| 2026-12-08 20:02:19 | `ef2f6a7+dirty` | ✅ 9/9 | 85.2s | — |
+| 2026-12-08 20:04:58 | `ef2f6a7+dirty` | ✅ 10/10 | 90.7s | — |
+| 2026-12-08 20:07:16 | `ef2f6a7+dirty` | ✅ 10/10 | 89.1s | — |
+| 2026-12-08 20:09:57 | `ef2f6a7+dirty` | ❌ 9/10 | 97.6s | 🔻 新退化：构建 · 失败：构建 |
+| 2026-12-08 20:12:48 | `ef2f6a7+dirty` | ✅ 10/10 | 96.6s | 🔺 已修好：构建 |
+| 2026-12-08 20:28:22 | `ef2f6a7+dirty` | ✅ 10/10 | 90.9s | — |
+
+## 失败详情
+
+### 2026-12-08 20:09:57 · `ef2f6a7+dirty`
+
+**构建**（exit 1，原始日志 `build\out\verify\20261208-200819\00-构建.log`）
+
+```
+2 warnings generated.
+E:/bilidown-native/src/ui/shell.cpp:23:9: warning: unknown pragma ignored [-Wunknown-pragmas]
+   23 | #pragma comment(lib, "dwmapi.lib")
+      |         ^
+In file included from E:/bilidown-native/src/ui/shell.cpp:1:
+E:\bilidown-native\src/ui/shell.h:97:11: warning: private field 'scrollSearch_' is not used [-Wunused-private-field]
+   97 |     float scrollSearch_ = 0, scrollDownload_ = 0, scrollSetting_ = 0;
+      |           ^
+E:\bilidown-native\src/ui/shell.h:97:30: warning: private field 'scrollDownload_' is not used [-Wunused-private-field]
+   97 |     float scrollSearch_ = 0, scrollDownload_ = 0, scrollSetting_ = 0;
+      |                              ^
+E:\bilidown-native\src/ui/shell.h:97:51: warning: private field 'scrollSetting_' is not used [-Wunused-private-field]
+   97 |     float scrollSearch_ = 0, scrollDownload_ = 0, scrollSetting_ = 0;
+      |                                                   ^
+E:\bilidown-native\src/ui/shell.h:123:11: warning: private field 'dragging_' is not used [-Wunused-private-field]
+  123 |     bool  dragging_ = false;
+      |           ^
+E:\bilidown-native\src/ui/shell.h:124:11: warning: private field 'dragStart_' is not used [-Wunused-private-field]
+  124 |     POINT dragStart_{};
+      |           ^
+E:\bilidown-native\src/ui/shell.h:128:18: warning: private field 'lastClipCheck_' is not used [-Wunused-private-field]
+  128 |     double       lastClipCheck_ = 0.0;
+      |                  ^
+7 warnings generated.
+[BUILD FAILED]
+```
+

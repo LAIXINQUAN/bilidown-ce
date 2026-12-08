@@ -1,16 +1,22 @@
-// core/http_dl.cpp — 单文件断点续传下载（aria2 的极简替代）
-//   * 全程流式：256KB 一块，绝不把整包读进内存
+// core/http_dl.cpp — 单文件断点续传下载（aria2 的极简替代，libcurl 版）
+//   * 全程流式：绝不把整包读进内存
 //   * 断点续传：优先续 <dest>.part；没有 .part 但 dest 已存在时，直接在 dest 尾部续写
 //   * 进度：每 200ms 一次 onTick(done, total, speed)，speed 用最近 1 秒滑动窗口
-//   * 取消：cancelFlag 置位后立刻停，保留 .part
+//   * 取消：cancelFlag 置位后 curl 立刻中断，保留 .part
 //   * 完整性：total 已知且 done != total → "incomplete"，仍保留 .part
-//   * 不请求压缩（Accept-Encoding 不发），否则 Content-Length 和落盘字节数对不上
+//   * 不请求压缩（Accept-Encoding: identity），否则 Content-Length 和落盘字节数对不上
+//
+// 设计要点：只发一次请求。状态码和 Content-Range 在头部回调里拿到（curl 保证
+// 头先于首个 body 字节），落盘动作推迟到第一次写回调里完成——那时才确切知道
+// 是 206 续传还是 200 整包重下，不需要额外的探测请求。
 #include "dl/downloader.h"
 
-#include <winhttp.h>
+#include <curl/curl.h>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -23,26 +29,12 @@ constexpr const char* kDefaultUA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/120.0.0.0 Safari/537.36";
 constexpr const char* kDefaultReferer = "https://www.bilibili.com";
-constexpr int     kChunkBytes = 256 * 1024;   // 读块
-constexpr int64_t kTickMs     = 200;          // 进度节流
-constexpr int64_t kWindowMs   = 1000;         // 测速窗口
+constexpr int64_t  kTickMs      = 200;         // 进度节流
+constexpr int64_t  kWindowMs    = 1000;        // 测速窗口
+constexpr long     kConnectMs   = 15000;
+constexpr long     kLowSpeedSec = 30;          // 30s 没有任何新数据才算断
 
 // ------------------------------------------------------------------ RAII
-
-struct Handle {
-    HINTERNET h = nullptr;
-    Handle() = default;
-    explicit Handle(HINTERNET x) : h(x) {}
-    Handle(const Handle&) = delete;
-    Handle& operator=(const Handle&) = delete;
-    ~Handle() { reset(); }
-    HINTERNET get() const { return h; }
-    explicit operator bool() const { return h != nullptr; }
-    void reset(HINTERNET x = nullptr) {
-        if (h && h != x) ::WinHttpCloseHandle(h);
-        h = x;
-    }
-};
 
 struct FileHandle {
     HANDLE h = INVALID_HANDLE_VALUE;
@@ -59,6 +51,30 @@ struct FileHandle {
             h = INVALID_HANDLE_VALUE;
         }
     }
+};
+
+struct CurlHandle {
+    CURL* h = nullptr;
+    CurlHandle() : h(::curl_easy_init()) {}
+    CurlHandle(const CurlHandle&) = delete;
+    CurlHandle& operator=(const CurlHandle&) = delete;
+    ~CurlHandle() { if (h) ::curl_easy_cleanup(h); }
+    explicit operator bool() const { return h != nullptr; }
+};
+
+struct HeaderList {
+    curl_slist* l = nullptr;
+    HeaderList() = default;
+    HeaderList(const HeaderList&) = delete;
+    HeaderList& operator=(const HeaderList&) = delete;
+    ~HeaderList() { if (l) ::curl_slist_free_all(l); }
+    bool add(const std::string& line) {
+        curl_slist* n = ::curl_slist_append(l, line.c_str());
+        if (!n) return false;
+        l = n;
+        return true;
+    }
+    curl_slist* get() const { return l; }
 };
 
 // ------------------------------------------------------------------ 文本工具
@@ -80,117 +96,37 @@ std::string trimAscii(std::string_view s) {
     return std::string(s.substr(b, e - b));
 }
 
-std::wstring utf8ToWide(std::string_view s) {
-    if (s.empty()) return std::wstring();
-    int n = ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-    if (n <= 0) return std::wstring();
-    std::wstring w(static_cast<size_t>(n), L'\0');
-    ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
-    return w;
-}
-
-std::string wideToUtf8(std::wstring_view w) {
-    if (w.empty()) return std::string();
-    int n = ::WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-    if (n <= 0) return std::string();
-    std::string s(static_cast<size_t>(n), '\0');
-    ::WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), s.data(), n, nullptr, nullptr);
-    return s;
-}
-
 std::string errText(DWORD code) {
     const char* m = "unknown error";
     switch (code) {
-        case ERROR_WINHTTP_TIMEOUT:                 m = "timeout"; break;
-        case ERROR_WINHTTP_NAME_NOT_RESOLVED:       m = "dns resolve failed"; break;
-        case ERROR_WINHTTP_CANNOT_CONNECT:          m = "cannot connect"; break;
-        case ERROR_WINHTTP_CONNECTION_ERROR:        m = "connection error"; break;
-        case ERROR_WINHTTP_INVALID_URL:             m = "invalid url"; break;
-        case ERROR_WINHTTP_UNRECOGNIZED_SCHEME:     m = "unrecognized scheme"; break;
-        case ERROR_WINHTTP_SECURE_FAILURE:          m = "tls/cert failure"; break;
-        case ERROR_WINHTTP_INVALID_SERVER_RESPONSE: m = "invalid server response"; break;
-        case ERROR_WINHTTP_OPERATION_CANCELLED:     m = "operation cancelled"; break;
-        case ERROR_INVALID_PARAMETER:               m = "invalid parameter"; break;
+        case ERROR_INVALID_PARAMETER:   m = "invalid parameter"; break;
+        case ERROR_NOT_ENOUGH_MEMORY:   m = "out of memory"; break;
+        case ERROR_DISK_FULL:           m = "disk full"; break;
+        case ERROR_ACCESS_DENIED:       m = "access denied"; break;
+        case ERROR_FILE_NOT_FOUND:      m = "file not found"; break;
+        case ERROR_HANDLE_EOF:          m = "unexpected eof"; break;
         default: break;
     }
-    return std::string(m) + " (winhttp " + std::to_string(static_cast<unsigned long>(code)) + ")";
+    return std::string(m) + " (win32 " + std::to_string(static_cast<unsigned long>(code)) + ")";
 }
 
-// ------------------------------------------------------------------ 极简 URL 拆分
-// 下载链接都来自 B站 API（已是 ASCII percent-encoded），这里只需要 scheme/host/port/path，
-// 不做再编码，免得把 %2F 变成 %252F。
-
-struct DlUrl {
-    bool          valid = false;
-    bool          secure = true;
-    std::uint16_t port = 0;
-    std::string   host;
-    std::string   path;
-};
-
-bool parseDlUrl(std::string_view raw, DlUrl& u) {
-    std::string s = trimAscii(raw);
-    const size_t hash = s.find('#');
-    if (hash != std::string::npos) s.resize(hash);
-
-    std::string_view v(s);
-    std::string scheme;
-    const size_t sp = v.find("://");
-    if (sp != std::string_view::npos) {
-        scheme.reserve(sp);
-        for (size_t i = 0; i < sp; ++i) scheme.push_back(lowerCh(v[i]));
-        v = v.substr(sp + 3);
-    } else {
-        scheme = "https";
+std::string curlErr(CURLcode c) {
+    switch (c) {
+        case CURLE_OPERATION_TIMEDOUT:       return "timeout";
+        case CURLE_COULDNT_RESOLVE_HOST:     return "dns resolve failed";
+        case CURLE_COULDNT_CONNECT:          return "cannot connect";
+        case CURLE_SSL_CONNECT_ERROR:        return "tls handshake failed";
+        case CURLE_PEER_FAILED_VERIFICATION: return "tls/cert failure";
+        case CURLE_URL_MALFORMAT:            return "invalid url";
+        case CURLE_UNSUPPORTED_PROTOCOL:     return "unrecognized scheme";
+        case CURLE_GOT_NOTHING:              return "empty server response";
+        case CURLE_RECV_ERROR:               return "connection error";
+        case CURLE_PARTIAL_FILE:             return "incomplete body";
+        case CURLE_WRITE_ERROR:              return "write body failed";
+        case CURLE_ABORTED_BY_CALLBACK:      return "canceled";
+        default: break;
     }
-    if (scheme != "http" && scheme != "https") return false;
-    u.secure = (scheme == "https");
-    u.port = u.secure ? 443 : 80;
-
-    const size_t slash = v.find('/');
-    std::string_view auth = (slash == std::string_view::npos) ? v : v.substr(0, slash);
-    std::string_view rest = (slash == std::string_view::npos) ? std::string_view("/") : v.substr(slash);
-
-    const size_t at = auth.rfind('@');
-    if (at != std::string_view::npos) auth = auth.substr(at + 1);
-    if (auth.empty()) return false;
-
-    if (auth.front() == '[') {
-        const size_t rb = auth.find(']');
-        if (rb == std::string_view::npos) return false;
-        u.host.assign(auth.substr(1, rb - 1));
-        if (rb + 1 < auth.size() && auth[rb + 1] == ':') {
-            std::string_view p = auth.substr(rb + 2);
-            if (p.empty() || p.size() > 5) return false;
-            unsigned val = 0;
-            for (char c : p) {
-                if (c < '0' || c > '9') return false;
-                val = val * 10 + static_cast<unsigned>(c - '0');
-            }
-            if (val == 0 || val > 65535) return false;
-            u.port = static_cast<std::uint16_t>(val);
-        }
-    } else {
-        const size_t colon = auth.find(':');
-        if (colon != std::string_view::npos) {
-            u.host.assign(auth.substr(0, colon));
-            std::string_view p = auth.substr(colon + 1);
-            if (p.empty() || p.size() > 5) return false;
-            unsigned val = 0;
-            for (char c : p) {
-                if (c < '0' || c > '9') return false;
-                val = val * 10 + static_cast<unsigned>(c - '0');
-            }
-            if (val == 0 || val > 65535) return false;
-            u.port = static_cast<std::uint16_t>(val);
-        } else {
-            u.host.assign(auth);
-        }
-    }
-    if (u.host.empty()) return false;
-    u.path = rest.empty() ? std::string("/") : std::string(rest);
-    u.valid = true;
-    return true;
+    return std::string(::curl_easy_strerror(c)) + " (curl " + std::to_string(static_cast<int>(c)) + ")";
 }
 
 // ------------------------------------------------------------------ 测速
@@ -216,10 +152,7 @@ struct SpeedMeter {
         if (n < 2) return 0;
         int i = n - 1;
         while (i > 0 && now - ring[static_cast<size_t>(i - 1)].t <= static_cast<unsigned long long>(kWindowMs)) --i;
-        if (i >= n - 1) {
-            // 全部样本都在窗口外，退化成“最新两条”
-            i = n - 2;
-        }
+        if (i >= n - 1) i = n - 2;   // 全部样本都在窗口外，退化成“最新两条”
         const Sample& a = ring[static_cast<size_t>(i)];
         const Sample& b = ring[static_cast<size_t>(n - 1)];
         if (b.t <= a.t) return 0;
@@ -236,26 +169,6 @@ bool fileSizeOf(HANDLE h, int64_t& out) {
     if (!::GetFileSizeEx(h, &li)) return false;
     out = static_cast<int64_t>(li.QuadPart);
     return true;
-}
-
-bool queryHeaderDword(HINTERNET req, DWORD info, DWORD& out) {
-    DWORD sz = sizeof(out);
-    out = 0;
-    return ::WinHttpQueryHeaders(req, info | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
-                                 &out, &sz, WINHTTP_NO_HEADER_INDEX) != FALSE;
-}
-
-std::string queryHeaderString(HINTERNET req, DWORD info) {
-    DWORD bytes = 0;
-    ::WinHttpQueryHeaders(req, info, WINHTTP_HEADER_NAME_BY_INDEX, WINHTTP_NO_OUTPUT_BUFFER, &bytes,
-                          WINHTTP_NO_HEADER_INDEX);
-    if (bytes == 0) return std::string();
-    std::wstring buf(static_cast<size_t>(bytes) / sizeof(wchar_t) + 2, L'\0');
-    DWORD got = static_cast<DWORD>(buf.size() * sizeof(wchar_t));
-    if (!::WinHttpQueryHeaders(req, info, WINHTTP_HEADER_NAME_BY_INDEX, buf.data(), &got, WINHTTP_NO_HEADER_INDEX))
-        return std::string();
-    buf.resize(static_cast<size_t>(got) / sizeof(wchar_t));
-    return wideToUtf8(buf);
 }
 
 // "bytes 100-999/1000" 或 "bytes 0-99/*"
@@ -288,6 +201,180 @@ bool fail(std::string* error, std::string msg) {
     return false;
 }
 
+// ------------------------------------------------------------------ 下载状态机
+//
+// 生命周期：头部回调（拿状态码 / Content-Range）→ 首个写回调（此刻才打开文件、
+// 定位到续传偏移）→ 后续写回调（写盘 + 报进度）→ perform 返回后收尾。
+
+struct DlState {
+    // 调用方给的目标路径
+    std::wstring partPath;
+    std::wstring destPath;
+    bool         useDest = false;     // 直接续写在 dest 上（没有 .part 时）
+    int64_t      localSize = 0;
+
+    // 运行期
+    HANDLE           file = INVALID_HANDLE_VALUE;
+    bool             opened = false;
+    std::atomic<bool>* cancelFlag = nullptr;
+    std::function<void(int64_t, int64_t, int64_t)> onTick;
+    int64_t          done = 0;
+    int64_t          total = -1;
+    int64_t          startOffset = 0;
+    SpeedMeter       meter;
+    unsigned long long lastTick = 0;
+    bool             canceled = false;
+    bool             skipBody = false;    // 本地已完整：把 body 丢掉
+    bool             dropBody = false;    // 非 2xx：错误页读掉但不落盘
+    DWORD            writeErr = 0;
+    std::string      fatal;               // 非 0 时放弃本次下载
+    std::string      contentRange;
+    long long        contentLen = -1;
+    int              status = 0;
+
+    void emit(bool force = false) {
+        const unsigned long long now = ::GetTickCount64();
+        if (!force && now - lastTick < static_cast<unsigned long long>(kTickMs)) return;
+        meter.add(now, done);
+        lastTick = now;
+        if (onTick) onTick(done, total, meter.bps(now));
+    }
+
+    // 根据已经看到的响应头，决定续传偏移和目标总长；顺带判断「本地已完整」。
+    void decideLayout() {
+        if (status == 206) {
+            int64_t crStart = 0, crEnd = 0, crTotal = -1;
+            if (!contentRange.empty() && parseContentRange(contentRange, crStart, crEnd, crTotal) && crTotal >= 0) {
+                total = crTotal;
+                startOffset = crStart;
+            } else {
+                startOffset = localSize;
+                if (contentLen > 0) total = startOffset + contentLen;
+            }
+        } else {
+            startOffset = 0;
+            if (contentLen > 0) total = contentLen;
+        }
+        if (total > 0 && startOffset >= total) skipBody = true;
+        done = startOffset;
+    }
+
+    // 首字节到达前打开文件。失败就把 fatal 填上，写回调返回 0 让 curl 收手。
+    bool openFile() {
+        if (opened) return true;
+        opened = true;
+        decideLayout();
+        if (!fatal.empty()) return false;
+
+        // 非 2xx / 416 的响应体是错误页，绝不能落到磁盘上：否则下一轮会把那个
+        // 错误页的字节数当成续传偏移发出去，得到一个 416 自我复现的死循环
+        // （实测踩过：403 页 893 字节被当成分片留在 .part 里）。
+        if (status < 200 || status >= 300) {
+            dropBody = true;
+            return true;
+        }
+
+        if (skipBody) return true;
+
+        const std::wstring writePath = useDest ? destPath : partPath;
+        file = ::CreateFileW(writePath.c_str(), GENERIC_WRITE | GENERIC_READ, FILE_SHARE_READ, nullptr,
+                             OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+        if (file == INVALID_HANDLE_VALUE) {
+            fatal = "open file failed: " + errText(::GetLastError());
+            return false;
+        }
+
+        LARGE_INTEGER li{};
+        li.QuadPart = startOffset;
+        if (!::SetFilePointerEx(file, li, nullptr, FILE_BEGIN)) {
+            fatal = "seek failed: " + errText(::GetLastError());
+            return false;
+        }
+        if (!::SetEndOfFile(file)) {
+            fatal = "truncate failed: " + errText(::GetLastError());
+            return false;
+        }
+
+        if (onTick) onTick(done, total, 0);
+        meter.add(::GetTickCount64(), done);
+        lastTick = ::GetTickCount64();
+        return true;
+    }
+
+    void closeFile() {
+        if (file != INVALID_HANDLE_VALUE) {
+            ::FlushFileBuffers(file);
+            ::CloseHandle(file);
+            file = INVALID_HANDLE_VALUE;
+        }
+    }
+};
+
+size_t dlHeaderCb(char* buffer, size_t size, size_t nitems, void* userdata) {
+    auto* st = static_cast<DlState*>(userdata);
+    const size_t n = size * nitems;
+    std::string line(buffer, n);
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
+    if (line.empty()) return n;
+
+    if (line.rfind("HTTP/", 0) == 0) {
+        const size_t sp = line.find(' ');
+        if (sp != std::string::npos) {
+            int code = 0;
+            for (size_t i = sp + 1; i < line.size() && line[i] >= '0' && line[i] <= '9'; ++i)
+                code = code * 10 + (line[i] - '0');
+            if (code >= 100) st->status = code;
+        }
+        return n;
+    }
+
+    const size_t c = line.find(':');
+    if (c == std::string::npos) return n;
+    std::string name = trimAscii(std::string_view(line).substr(0, c));
+    std::string value = trimAscii(std::string_view(line).substr(c + 1));
+    if (iequals(name, "content-range")) {
+        st->contentRange = value;
+    } else if (iequals(name, "content-length")) {
+        long long v = 0;
+        bool ok = !value.empty();
+        for (char ch : value) {
+            if (ch < '0' || ch > '9') { ok = false; break; }
+            v = v * 10 + (ch - '0');
+        }
+        if (ok) st->contentLen = v;
+    }
+    return n;
+}
+
+size_t dlWriteCb(char* ptr, size_t size, size_t nmemb, void* userdata) {
+    auto* st = static_cast<DlState*>(userdata);
+    const size_t n = size * nmemb;
+
+    if (!st->opened) {
+        if (!st->openFile()) return 0;   // fatal 已填，curl 会报 write error
+    }
+    if (st->skipBody) return n;          // 本地已经完整，body 直接丢弃
+    if (st->dropBody) return n;          // 错误响应体：读掉但不落盘
+
+    DWORD written = 0;
+    if (!::WriteFile(st->file, ptr, static_cast<DWORD>(n), &written, nullptr) || written != n) {
+        st->writeErr = ::GetLastError();
+        return 0;
+    }
+    st->done += static_cast<int64_t>(n);
+    st->emit();
+    return n;
+}
+
+int dlXferInfoCb(void* userdata, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+    auto* st = static_cast<DlState*>(userdata);
+    if (st->cancelFlag && st->cancelFlag->load(std::memory_order_relaxed)) {
+        st->canceled = true;
+        return 1;   // 非 0 → curl 立刻中断，返回 CURLE_ABORTED_BY_CALLBACK
+    }
+    return 0;
+}
+
 } // namespace
 
 // ------------------------------------------------------------------ 主函数
@@ -300,193 +387,122 @@ bool httpDownloadToFile(const std::string& url,
                         std::string* error) {
     if (error) error->clear();
     if (cancelFlag && cancelFlag->load()) return fail(error, "canceled");
-
-    DlUrl u;
-    if (!parseDlUrl(url, u)) return fail(error, "invalid url: " + url);
+    if (url.empty()) return fail(error, "empty url");
     if (destPath.empty()) return fail(error, "empty dest path");
 
-    const std::wstring partPath = destPath + L".part";
+    static std::once_flag g_once;
+    std::call_once(g_once, [] { ::curl_global_init(CURL_GLOBAL_DEFAULT); });
 
     // ---- 选定落盘目标：.part 优先；没有 .part 但 dest 已在，就在 dest 尾巴上续 ----
-    bool    useDest = false;
-    int64_t localSize = 0;
+    DlState st;
+    st.partPath = destPath + L".part";
+    st.destPath = destPath;
+    st.cancelFlag = cancelFlag;
+    st.onTick = onTick;
+    st.lastTick = ::GetTickCount64();
     {
-        FileHandle probe(::CreateFileW(partPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+        FileHandle probe(::CreateFileW(st.partPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
         if (probe.valid()) {
-            if (!fileSizeOf(probe.get(), localSize)) localSize = 0;
+            if (!fileSizeOf(probe.get(), st.localSize)) st.localSize = 0;
         } else {
-            FileHandle dprobe(::CreateFileW(destPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+            FileHandle dprobe(::CreateFileW(st.destPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
                                             nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
-            if (dprobe.valid() && fileSizeOf(dprobe.get(), localSize) && localSize > 0) useDest = true;
+            if (dprobe.valid() && fileSizeOf(dprobe.get(), st.localSize) && st.localSize > 0) st.useDest = true;
         }
     }
 
-    const std::wstring writePath = useDest ? destPath : partPath;
+    CurlHandle curl;
+    if (!curl) return fail(error, "curl_easy_init failed");
+    CURL* h = curl.h;
 
-    // ---- 会话 ----
-    const std::wstring ua = utf8ToWide(kDefaultUA);
-    Handle session(::WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME,
-                                 WINHTTP_NO_PROXY_BYPASS, 0));
-    if (!session) return fail(error, "WinHttpOpen failed: " + errText(::GetLastError()));
-    ::WinHttpSetTimeouts(session.get(), 15000, 15000, 20000, 30000);
-
-    const std::wstring hostW = utf8ToWide(u.host);
-    const std::wstring pathW = utf8ToWide(u.path);
-
-    Handle conn(::WinHttpConnect(session.get(), hostW.c_str(), u.port, 0));
-    if (!conn) return fail(error, "connect failed: " + errText(::GetLastError()));
-
-    Handle request(::WinHttpOpenRequest(conn.get(), L"GET", pathW.c_str(), nullptr, WINHTTP_NO_REFERER,
-                                        WINHTTP_DEFAULT_ACCEPT_TYPES, u.secure ? WINHTTP_FLAG_SECURE : 0));
-    if (!request) return fail(error, "WinHttpOpenRequest failed: " + errText(::GetLastError()));
-
-    {
-        DWORD flags = SECURITY_FLAG_IGNORE_UNKNOWN_CA | SECURITY_FLAG_IGNORE_CERT_DATE_INVALID |
-                      SECURITY_FLAG_IGNORE_CERT_CN_INVALID | SECURITY_FLAG_IGNORE_CERT_WRONG_USAGE;
-        if (!::WinHttpSetOption(request.get(), WINHTTP_OPTION_SECURITY_FLAGS, &flags, sizeof(flags)))
-            ::WinHttpSetOption(session.get(), WINHTTP_OPTION_SECURITY_FLAGS, &flags, sizeof(flags));
-    }
-
-    // ---- 请求头（先发默认，Range 放最后） ----
-    auto addHeader = [&](std::string_view name, std::string_view value) -> bool {
-        std::wstring line = utf8ToWide(trimAscii(name)) + L": " + utf8ToWide(trimAscii(value));
-        return ::WinHttpAddRequestHeaders(request.get(), line.c_str(), static_cast<DWORD>(line.size()),
-                                          WINHTTP_ADDREQ_FLAG_ADD) != FALSE;
-    };
-
-    bool haveUa = false;
-    bool haveReferer = false;
-    bool haveRange = false;
+    // ---- 请求头 ----
+    HeaderList hdrs;
+    bool haveUa = false, haveReferer = false, haveRange = false, haveAcceptEnc = false;
     for (const auto& kv : headers) {
-        if (!addHeader(kv.first, kv.second)) return fail(error, "add header failed: " + kv.first);
-        if (iequals(kv.first, "user-agent")) haveUa = true;
-        else if (iequals(kv.first, "referer")) haveReferer = true;
-        else if (iequals(kv.first, "range")) haveRange = true;
+        const std::string n = trimAscii(kv.first);
+        if (n.empty()) continue;
+        if (iequals(n, "accept-encoding")) { haveAcceptEnc = true; continue; }
+        if (!hdrs.add(n + ": " + trimAscii(kv.second))) return fail(error, "add header failed: " + kv.first);
+        if (iequals(n, "user-agent")) haveUa = true;
+        else if (iequals(n, "referer")) haveReferer = true;
+        else if (iequals(n, "range")) haveRange = true;
     }
-    if (!haveUa) addHeader("User-Agent", kDefaultUA);
-    if (!haveReferer) addHeader("Referer", kDefaultReferer);
+    if (!haveUa) hdrs.add(std::string("User-Agent: ") + kDefaultUA);
+    if (!haveReferer) hdrs.add(std::string("Referer: ") + kDefaultReferer);
+    if (!haveAcceptEnc) hdrs.add("Accept-Encoding: identity");
+    if (st.localSize > 0 && !haveRange)
+        hdrs.add("Range: bytes=" + std::to_string(st.localSize) + "-");
 
-    if (localSize > 0 && !haveRange)
-        addHeader("Range", "bytes=" + std::to_string(localSize) + "-");
+    ::curl_easy_setopt(h, CURLOPT_URL, url.c_str());
+    ::curl_easy_setopt(h, CURLOPT_HTTPHEADER, hdrs.get());
+    ::curl_easy_setopt(h, CURLOPT_HEADERFUNCTION, dlHeaderCb);
+    ::curl_easy_setopt(h, CURLOPT_HEADERDATA, &st);
+    ::curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, dlWriteCb);
+    ::curl_easy_setopt(h, CURLOPT_WRITEDATA, &st);
+    ::curl_easy_setopt(h, CURLOPT_XFERINFOFUNCTION, dlXferInfoCb);
+    ::curl_easy_setopt(h, CURLOPT_XFERINFODATA, &st);
+    ::curl_easy_setopt(h, CURLOPT_NOPROGRESS, 0L);
+    ::curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
+    ::curl_easy_setopt(h, CURLOPT_CONNECTTIMEOUT_MS, kConnectMs);
+    ::curl_easy_setopt(h, CURLOPT_LOW_SPEED_LIMIT, 1L);
+    ::curl_easy_setopt(h, CURLOPT_LOW_SPEED_TIME, kLowSpeedSec);
+    ::curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, 0L);
+    ::curl_easy_setopt(h, CURLOPT_SSL_VERIFYPEER, 0L);
+    ::curl_easy_setopt(h, CURLOPT_SSL_VERIFYHOST, 0L);
+    ::curl_easy_setopt(h, CURLOPT_PROXY, "");
+    ::curl_easy_setopt(h, CURLOPT_NOPROXY, "*");
+    ::curl_easy_setopt(h, CURLOPT_BUFFERSIZE, 256L * 1024L);
 
-    void* bodyPtr = static_cast<void*>(nullptr);
-    if (!::WinHttpSendRequest(request.get(), WINHTTP_NO_ADDITIONAL_HEADERS, 0, bodyPtr, 0, 0, 0))
-        return fail(error, "send failed: " + errText(::GetLastError()));
-    if (!::WinHttpReceiveResponse(request.get(), nullptr))
-        return fail(error, "receive failed: " + errText(::GetLastError()));
+    const unsigned long long t0 = ::GetTickCount64();
+    const CURLcode rc = ::curl_easy_perform(h);
+    st.closeFile();
 
-    DWORD status = 0;
-    if (!queryHeaderDword(request.get(), WINHTTP_QUERY_STATUS_CODE, status))
-        return fail(error, "query status failed: " + errText(::GetLastError()));
+    // 头部阶段就判死的（空 body 的 200/206 也可能走到这里）
+    if (!st.fatal.empty()) return fail(error, st.fatal);
 
-    if (status == 416) return fail(error, "range not satisfiable (local file may be complete or stale)");
-    if (status < 200 || status >= 300) return fail(error, "http status " + std::to_string(status));
-
-    // ---- 判断续传还是重下 ----
-    int64_t total = -1;
-    DWORD   clen = 0;
-    const bool hasClen = queryHeaderDword(request.get(), WINHTTP_QUERY_CONTENT_LENGTH, clen);
-
-    int64_t startOffset = 0;
-    if (status == 206) {
-        int64_t crStart = 0, crEnd = 0, crTotal = -1;
-        const std::string cr = queryHeaderString(request.get(), WINHTTP_QUERY_CONTENT_RANGE);
-        if (!cr.empty() && parseContentRange(cr, crStart, crEnd, crTotal) && crTotal >= 0) {
-            total = crTotal;
-            startOffset = crStart;
-        } else {
-            startOffset = localSize;
-            if (hasClen) total = startOffset + static_cast<int64_t>(clen);
-        }
-    } else { // 200：服务器不认 Range，整包重下
-        startOffset = 0;
-        if (hasClen) total = static_cast<int64_t>(clen);
+    if (st.canceled || rc == CURLE_ABORTED_BY_CALLBACK) {
+        if (onTick) onTick(st.done, st.total, 0);
+        return fail(error, "canceled");
     }
+    if (st.writeErr) return fail(error, "write failed: " + errText(st.writeErr));
+    // 非 2xx 一律按状态码定性：dropBody 分支读完了 body，rc 会是 CURLE_OK，
+    // 但它既不完整也不可续传，不能当成功返回。
+    if (!st.opened) {
+        st.decideLayout();
+        if (st.status == 416) return fail(error, "range not satisfiable (local file may be complete or stale)");
+        if (st.status < 200 || st.status >= 300) return fail(error, "http status " + std::to_string(st.status));
+    }
+    if (st.dropBody) {
+        if (st.status == 416) return fail(error, "range not satisfiable (local file may be complete or stale)");
+        return fail(error, "http status " + std::to_string(st.status));
+    }
+    if (rc != CURLE_OK) return fail(error, "read body failed: " + curlErr(rc));
+    if (st.status == 416) return fail(error, "range not satisfiable (local file may be complete or stale)");
+    if (st.status >= 400) return fail(error, "http status " + std::to_string(st.status));
 
-    if (total > 0 && startOffset >= total) {
-        // 本地已经是完整的（.part 或 dest 本身），不需要再拉
-        if (onTick) onTick(total, total, 0);
-        if (!useDest) {
-            if (!::MoveFileExW(partPath.c_str(), destPath.c_str(),
+    // ---- 本地已完整：直接 part -> dest ----
+    if (st.skipBody) {
+        if (onTick) onTick(st.total, st.total, 0);
+        if (!st.useDest) {
+            if (!::MoveFileExW(st.partPath.c_str(), st.destPath.c_str(),
                                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
                 return fail(error, "rename failed: " + errText(::GetLastError()));
         }
         return true;
     }
 
-    // ---- 打开文件 ----
-    FileHandle out(::CreateFileW(writePath.c_str(), GENERIC_WRITE | GENERIC_READ, FILE_SHARE_READ, nullptr,
-                                 OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
-    if (!out.valid())
-        return fail(error, "open file failed: " + errText(::GetLastError()));
-
-    LARGE_INTEGER li{};
-    li.QuadPart = startOffset;
-    if (!::SetFilePointerEx(out.get(), li, nullptr, FILE_BEGIN))
-        return fail(error, "seek failed: " + errText(::GetLastError()));
-    if (!::SetEndOfFile(out.get()))
-        return fail(error, "truncate failed: " + errText(::GetLastError()));
-
-    int64_t done = startOffset;
-    if (onTick) onTick(done, total, 0);
-
-    // ---- 流式读取 ----
-    SpeedMeter meter;
-    meter.add(::GetTickCount64(), done);
-    unsigned long long lastTick = ::GetTickCount64();
-    const unsigned long long t0 = lastTick;
-
-    std::vector<char> buf(static_cast<size_t>(kChunkBytes));
-    bool canceled = false;
-    bool ioError = false;
-
-    for (;;) {
-        if (cancelFlag && cancelFlag->load()) { canceled = true; break; }
-
-        DWORD got = 0;
-        if (!::WinHttpReadData(request.get(), buf.data(), static_cast<DWORD>(buf.size()), &got)) {
-            if (cancelFlag && cancelFlag->load()) { canceled = true; break; }
-            ioError = true;
-            break;
-        }
-        if (got == 0) break;
-
-        DWORD written = 0;
-        if (!::WriteFile(out.get(), buf.data(), got, &written, nullptr) || written != got) {
-            return fail(error, "write failed: " + errText(::GetLastError()));
-        }
-        done += got;
-
-        const unsigned long long now = ::GetTickCount64();
-        if (now - lastTick >= static_cast<unsigned long long>(kTickMs)) {
-            meter.add(now, done);
-            if (onTick) onTick(done, total, meter.bps(now));
-            lastTick = now;
-        }
-    }
-
-    // 收尾：flush + 关句柄（MoveFileExW 前必须关）
-    ::FlushFileBuffers(out.get());
-    out.close();
-
-    if (canceled) {
-        if (onTick) onTick(done, total, 0);
-        return fail(error, "canceled");
-    }
-    if (ioError) {
-        return fail(error, "read body failed: " + errText(::GetLastError()));
-    }
-
     const unsigned long long elapsed = ::GetTickCount64() - t0;
-    if (onTick) onTick(done, total, elapsed > 0 ? (done - startOffset) * 1000 / static_cast<int64_t>(elapsed) : 0);
+    if (onTick)
+        onTick(st.done, st.total,
+               elapsed > 0 ? (st.done - st.startOffset) * 1000 / static_cast<int64_t>(elapsed) : 0);
 
-    if (total > 0 && done != total)
-        return fail(error, "incomplete: got " + std::to_string(done) + " / " + std::to_string(total));
+    if (st.total > 0 && st.done != st.total)
+        return fail(error, "incomplete: got " + std::to_string(st.done) + " / " + std::to_string(st.total));
 
     // ---- part -> dest ----
-    if (!useDest) {
-        if (!::MoveFileExW(partPath.c_str(), destPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    if (!st.useDest) {
+        if (!::MoveFileExW(st.partPath.c_str(), st.destPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
             return fail(error, "rename failed: " + errText(::GetLastError()));
     }
     return true;

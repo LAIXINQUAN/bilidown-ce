@@ -11,6 +11,7 @@
 
 #include "dl/extras.h"
 #include "dl/ffmpeg.h"
+#include "dl/mfaudio.h"
 
 #include "bili/api.h"
 #include "bili/model.h"
@@ -708,13 +709,6 @@ bool saveAudioMp3(const DownloadTask& t, std::string* err) {
         return false;
     }
 
-    FFmpegInfo ff = locateFFmpeg();
-    if (!ff.found) {
-        if (err) *err = "找不到 ffmpeg";
-        logf("[extras] mp3 失败: 找不到 ffmpeg (bvid=%s)", t.bvid.c_str());
-        return false;
-    }
-
     // 落临时 m4s → 转 mp3 → 删临时（不覆盖已有的 .m4s 分片）
     const fs::path tmp = outPath(t, ".extras-audio.m4s");
     const fs::path mp3 = outPath(t, ".mp3");
@@ -736,12 +730,30 @@ bool saveAudioMp3(const DownloadTask& t, std::string* err) {
         return false;
     }
 
+    // 优先内置路径（MF），失败再找 ffmpeg 兜底
+    std::string mferr;
+    bool mp3ok = encodeMp3WithMF(tmp.wstring(), mp3.wstring(), nullptr, &mferr);
     std::string flog;
-    const int rc = runFFmpegToMp3(ff.path, tmp.wstring(), mp3.wstring(), nullptr, &flog);
+    if (!mp3ok) {
+        logf("[extras] MF 转 mp3 失败（%s），回退 ffmpeg (bvid=%s)", mferr.c_str(),
+             t.bvid.c_str());
+        FFmpegInfo ff = locateFFmpeg();
+        if (!ff.found) {
+            ::DeleteFileW(tmp.wstring().c_str());
+            if (err) *err = "找不到 ffmpeg（内置转换失败：" + mferr + "）";
+            logf("[extras] mp3 失败: 找不到 ffmpeg (bvid=%s)", t.bvid.c_str());
+            return false;
+        }
+        const int rc = runFFmpegToMp3(ff.path, tmp.wstring(), mp3.wstring(), nullptr, &flog);
+        mp3ok = (rc == 0);
+        if (!mp3ok) {
+            logf("[extras] mp3 失败: ffmpeg rc=%d (bvid=%s) %s", rc, t.bvid.c_str(),
+                 flog.c_str());
+        }
+    }
     ::DeleteFileW(tmp.wstring().c_str());
-    if (rc != 0) {
-        if (err) *err = "ffmpeg 转 mp3 失败";
-        logf("[extras] mp3 失败: ffmpeg rc=%d (bvid=%s) %s", rc, t.bvid.c_str(), flog.c_str());
+    if (!mp3ok) {
+        if (err) *err = "转 mp3 失败";
         return false;
     }
 

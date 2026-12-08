@@ -22,6 +22,20 @@
 
 namespace bd {
 
+// 下载取消旗标：worker 线程持裸引用轮询，UI 侧持 shared_ptr 置位。
+// 各条长耗时路径（多线程分片、remux、ffmpeg 子进程、MF 转码）都接受它，
+// 这样点叉之后能把正在做的事真正停下来，而不是等它自己跑完。
+using CancelFlag = std::atomic<bool>;
+
+// 取消回调签名：返回 true 表示「已经取消，立刻收手」。
+// 用 std::function 是为了能给 nullptr（不需要取消能力的调用方）。
+using CancelCheck = std::function<bool()>;
+
+inline bool isSet(const std::atomic<bool>* f) {
+    return f && f->load(std::memory_order_relaxed);
+}
+
+
 using Color = D2D1_COLOR_F;
 
 inline Color C(uint32_t rgb, float a = 1.0f) {

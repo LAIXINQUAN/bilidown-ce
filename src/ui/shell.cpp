@@ -1165,7 +1165,9 @@ void Shell::enqueuePicked() {
 }
 
 void Shell::startDownloadMulti(const std::vector<int>& pickIdx, int qn, int audioQn, bool audioOnly) {
-    if (!st_.video || !st_.pickMode || pickIdx.empty()) return;
+    // 不再要求 pickMode：调用方（多选页/结果卡）可能已经把 pickMode 收掉了，
+    // 这里只看有没有活可干。
+    if (!st_.video || pickIdx.empty()) return;
     VideoInfo vi = *st_.video;
     auto& cfg = Settings::get();
     std::wstring root = cfg.downDirectory.empty() ? Settings::defaultDownDirectory() : cfg.downDirectory;

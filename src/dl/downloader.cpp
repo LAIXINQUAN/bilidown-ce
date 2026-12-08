@@ -16,6 +16,8 @@
 #include "core/log.h"
 
 #include "dl/ffmpeg.h"
+#include "dl/mp4remux.h"
+#include "dl/mfaudio.h"
 
 #include <algorithm>
 #include <atomic>
@@ -32,7 +34,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include <winhttp.h>
+#include <curl/curl.h>
 
 namespace bd {
 namespace {
@@ -135,13 +137,13 @@ int64_t fileSize(const std::wstring& p) {
     return ((int64_t)d.nFileSizeHigh << 32) | (int64_t)d.nFileSizeLow;
 }
 
-// ---------------------------------------------------------------- URL / WinHTTP
+// ---------------------------------------------------------------- URL
 
 struct ParsedUrl {
     bool https = false;
     std::wstring host;
     std::wstring path;  // 含 query
-    INTERNET_PORT port = 0;
+    uint16_t port = 0;
 };
 
 bool parseUrl(const std::string& url, ParsedUrl& out) {
@@ -175,9 +177,8 @@ bool parseUrl(const std::string& url, ParsedUrl& out) {
         }
     }
     out.host = u82w(std::string(hostPart));
-    if (!portPart.empty()) out.port = (INTERNET_PORT)atoi(std::string(portPart).c_str());
-    if (out.port == 0)
-        out.port = out.https ? INTERNET_DEFAULT_HTTPS_PORT : INTERNET_DEFAULT_HTTP_PORT;
+    if (!portPart.empty()) out.port = (uint16_t)atoi(std::string(portPart).c_str());
+    if (out.port == 0) out.port = out.https ? 443 : 80;
     if (out.host.empty()) return false;
 
     if (tail.empty()) {
@@ -190,11 +191,37 @@ bool parseUrl(const std::string& url, ParsedUrl& out) {
     return true;
 }
 
-// 一条 WinHTTP 连接（GET）。RAII 关闭。
+bool isHttpUrl(const std::string& url) {
+    ParsedUrl u;
+    return parseUrl(url, u);
+}
+
+// ---------------------------------------------------------------- curl 流式连接
+//
+// 老实现用 WinHTTP 的「请求句柄 + WinHttpReadData 拉取」模型；libcurl 是推送式的
+// （数据通过 write 回调送进来）。这里用 curl_multi 把它包成同一个拉取接口：
+//   open()      → 建立连接、发请求，一直推进到响应头到齐（状态码可读）
+//   readSome()  → 从缓冲里取一块；缓冲空了就 unpause + 继续推进，直到有新数据或 EOF
+// 缓冲到上限时 write 回调返回 CURL_WRITEFUNC_PAUSE 让传输自己停下，所以整个下载
+// 过程只占固定的一点内存，不会把分片读进堆里。
 struct HttpConn {
-    HINTERNET session = nullptr;
-    HINTERNET connect = nullptr;
-    HINTERNET request = nullptr;
+    CURL*    easy  = nullptr;
+    CURLM*   multi = nullptr;
+    CURL*    added = nullptr;
+    curl_slist* hdrs = nullptr;
+
+    std::string buf;          // 已收到、还没被 readSome 取走的字节
+    size_t      pos = 0;
+    bool        headerDone = false;
+    bool        eof = false;
+    bool        failed = false;
+    bool        paused = false;
+    std::string error;
+    int         status = 0;
+    CURLcode    result = CURLE_OK;
+
+    std::vector<std::pair<std::string, std::string>> respHeaders;
+    std::atomic<bool>* cancelFlag = nullptr;
 
     HttpConn() = default;
     HttpConn(const HttpConn&) = delete;
@@ -202,87 +229,202 @@ struct HttpConn {
     ~HttpConn() { close(); }
 
     void close() {
-        if (request) { WinHttpCloseHandle(request); request = nullptr; }
-        if (connect) { WinHttpCloseHandle(connect); connect = nullptr; }
-        if (session) { WinHttpCloseHandle(session); session = nullptr; }
+        if (multi && added) curl_multi_remove_handle(multi, added);
+        added = nullptr;
+        if (multi) { curl_multi_cleanup(multi); multi = nullptr; }
+        if (easy)  { curl_easy_cleanup(easy); easy = nullptr; }
+        if (hdrs)  { curl_slist_free_all(hdrs); hdrs = nullptr; }
+    }
+
+    size_t pending() const { return buf.size() - pos; }
+
+    static size_t writeCb(char* ptr, size_t size, size_t nmemb, void* ud) {
+        auto* c = static_cast<HttpConn*>(ud);
+        const size_t n = size * nmemb;
+        constexpr size_t kCap = 1024 * 1024;   // 1MB 上限，到顶就暂停传输
+        if (c->pending() + n > kCap) {
+            c->paused = true;
+            return CURL_WRITEFUNC_PAUSE;
+        }
+        if (c->pos > 0 && c->pos >= c->buf.size() / 2) {   // 顺手回收已消费的前缀
+            c->buf.erase(0, c->pos);
+            c->pos = 0;
+        }
+        c->buf.append(ptr, n);
+        return n;
+    }
+
+    static size_t headerCb(char* ptr, size_t size, size_t nmemb, void* ud) {
+        auto* c = static_cast<HttpConn*>(ud);
+        const size_t n = size * nmemb;
+        std::string line(ptr, n);
+        while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
+        if (line.empty()) return n;
+
+        if (line.rfind("HTTP/", 0) == 0) {
+            size_t sp = line.find(' ');
+            if (sp != std::string::npos) {
+                int code = 0;
+                for (size_t i = sp + 1; i < line.size() && line[i] >= '0' && line[i] <= '9'; ++i)
+                    code = code * 10 + (line[i] - '0');
+                if (code >= 100) { c->status = code; c->headerDone = true; }
+            }
+            return n;
+        }
+        size_t col = line.find(':');
+        if (col == std::string::npos) return n;
+        std::string name = lowerAscii(trimAscii(std::string_view(line).substr(0, col)));
+        std::string value = trimAscii(std::string_view(line).substr(col + 1));
+        if (!name.empty() && name[0] != ':') c->respHeaders.emplace_back(std::move(name), std::move(value));
+        return n;
+    }
+
+    // 推进 multi；stopOnBody 为真时一直跑到缓冲里有数据（或 EOF）。
+    void pump(bool stopOnBody) {
+        if (failed || eof) return;
+        for (;;) {
+            // 两种退出条件不能混：open() 只等响应头，readSome() 要等到真有 body
+            // 字节。早先这里多了一行「stopOnBody 且 headerDone 就返回」，结果
+            // 头一解析完就当成了结束 —— 分片只拿到第一批 16KB，另一半凭空消失。
+            if (stopOnBody ? pending() > 0 : (headerDone || eof || failed)) return;
+
+            int running = 0;
+            curl_multi_perform(multi, &running);
+
+            int q = 0;
+            while (CURLMsg* m = curl_multi_info_read(multi, &q)) {
+                if (m->msg == CURLMSG_DONE) {
+                    result = m->data.result;
+                    eof = true;
+                    // PARTIAL_FILE 只是「比预期少」，交给调用方按 expect 判定
+                    if (result != CURLE_OK && result != CURLE_PARTIAL_FILE) {
+                        failed = true;
+                        error = curlResultText(result);
+                    }
+                }
+            }
+            if (eof || failed) return;
+            if (running == 0) { eof = true; return; }
+            if (!stopOnBody && headerDone) return;
+
+            if (cancelFlag && cancelFlag->load(std::memory_order_relaxed)) {
+                failed = true;
+                error = "canceled";
+                return;
+            }
+            curl_multi_poll(multi, nullptr, 0, 100, nullptr);
+        }
+    }
+
+    static std::string curlResultText(CURLcode c) {
+        switch (c) {
+            case CURLE_OPERATION_TIMEDOUT:       return "timeout";
+            case CURLE_COULDNT_RESOLVE_HOST:     return "dns resolve failed";
+            case CURLE_COULDNT_CONNECT:          return "cannot connect";
+            case CURLE_SSL_CONNECT_ERROR:        return "tls handshake failed";
+            case CURLE_PEER_FAILED_VERIFICATION: return "tls/cert failure";
+            case CURLE_URL_MALFORMAT:            return "invalid url";
+            case CURLE_UNSUPPORTED_PROTOCOL:     return "unrecognized scheme";
+            case CURLE_GOT_NOTHING:              return "empty server response";
+            case CURLE_RECV_ERROR:               return "connection error";
+            case CURLE_PARTIAL_FILE:             return "incomplete body";
+            case CURLE_WRITE_ERROR:              return "write body failed";
+            case CURLE_ABORTED_BY_CALLBACK:      return "canceled";
+            default: break;
+        }
+        return std::string(curl_easy_strerror(c)) + " (curl " + std::to_string((int)c) + ")";
     }
 
     // rangeStart >= 0 时带 Range 头；成功返回 HTTP status，失败返回 -1。
-    int open(const ParsedUrl& u,
+    int open(const std::string& url,
              const std::vector<std::pair<std::string, std::string>>& headers,
              int64_t rangeStart,
-             int64_t rangeEnd) {
-        session = WinHttpOpen(L"bilidown-native/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY,
-                              WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-        if (!session) return -1;
+             int64_t rangeEnd,
+             std::atomic<bool>* cancel = nullptr) {
+        static std::once_flag once;
+        std::call_once(once, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
 
-        DWORD timeout = 30000;
-        WinHttpSetOption(session, WINHTTP_OPTION_CONNECT_TIMEOUT, &timeout, sizeof(timeout));
-        WinHttpSetOption(session, WINHTTP_OPTION_RECEIVE_TIMEOUT, &timeout, sizeof(timeout));
-        WinHttpSetOption(session, WINHTTP_OPTION_SEND_TIMEOUT, &timeout, sizeof(timeout));
+        cancelFlag = cancel;
+        easy = curl_easy_init();
+        multi = curl_multi_init();
+        if (!easy || !multi) { error = "curl init failed"; return -1; }
 
-        connect = WinHttpConnect(session, u.host.c_str(), u.port, 0);
-        if (!connect) return -1;
-
-        DWORD flags = u.https ? WINHTTP_FLAG_SECURE : 0;
-        request = WinHttpOpenRequest(connect, L"GET", u.path.c_str(), nullptr, WINHTTP_NO_REFERER,
-                                     WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
-        if (!request) return -1;
-
-        if (u.https) {
-            // 原版不校验证书（bilidown Electron 版同样忽略）。
-            DWORD secFlags = SECURITY_FLAG_IGNORE_UNKNOWN_CA | SECURITY_FLAG_IGNORE_CERT_CN_INVALID |
-                             SECURITY_FLAG_IGNORE_CERT_DATE_INVALID |
-                             SECURITY_FLAG_IGNORE_CERT_WRONG_USAGE;
-            WinHttpSetOption(request, WINHTTP_OPTION_SECURITY_FLAGS, &secFlags, sizeof(secFlags));
-        }
-
-        std::string hdr;
         for (const auto& kv : headers) {
             if (kv.first.empty()) continue;
-            hdr += kv.first;
-            hdr += ": ";
-            hdr += kv.second;
-            hdr += "\r\n";
+            curl_slist* n = curl_slist_append(hdrs, (kv.first + ": " + kv.second).c_str());
+            if (!n) { error = "add header failed"; return -1; }
+            hdrs = n;
         }
         if (rangeStart >= 0) {
-            hdr += "Range: bytes=" + std::to_string(rangeStart);
-            if (rangeEnd >= rangeStart) hdr += "-" + std::to_string(rangeEnd);
-            hdr += "\r\n";
+            std::string r = "Range: bytes=" + std::to_string(rangeStart);
+            if (rangeEnd >= rangeStart) r += "-" + std::to_string(rangeEnd);
+            curl_slist* n = curl_slist_append(hdrs, r.c_str());
+            if (!n) { error = "add range failed"; return -1; }
+            hdrs = n;
         }
-        std::wstring whdr = u82w(hdr);
+        {   // 不请求压缩：分片下载要按 Content-Length 对字节数
+            curl_slist* n = curl_slist_append(hdrs, "Accept-Encoding: identity");
+            if (!n) { error = "add accept-encoding failed"; return -1; }
+            hdrs = n;
+        }
 
-        if (!WinHttpSendRequest(request, whdr.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : whdr.c_str(),
-                                whdr.empty() ? 0 : (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0, 0, 0))
-            return -1;
-        if (!WinHttpReceiveResponse(request, nullptr)) return -1;
+        curl_easy_setopt(easy, CURLOPT_URL, url.c_str());
+        curl_easy_setopt(easy, CURLOPT_HTTPHEADER, hdrs);
+        curl_easy_setopt(easy, CURLOPT_HEADERFUNCTION, headerCb);
+        curl_easy_setopt(easy, CURLOPT_HEADERDATA, this);
+        curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, writeCb);
+        curl_easy_setopt(easy, CURLOPT_WRITEDATA, this);
+        curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
+        curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 0L);
+        curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT_MS, 30000L);
+        curl_easy_setopt(easy, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        curl_easy_setopt(easy, CURLOPT_LOW_SPEED_TIME, 30L);
+        curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 0L);   // 原版不校验证书
+        curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 0L);
+        curl_easy_setopt(easy, CURLOPT_PROXY, "");
+        curl_easy_setopt(easy, CURLOPT_NOPROXY, "*");
+        curl_easy_setopt(easy, CURLOPT_ACCEPT_ENCODING, nullptr);   // 关掉自动解压
 
-        DWORD status = 0;
-        DWORD sz = sizeof(status);
-        if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                                 WINHTTP_HEADER_NAME_BY_INDEX, &status, &sz, WINHTTP_NO_HEADER_INDEX))
-            return -1;
-        return (int)status;
+        curl_multi_add_handle(multi, easy);
+        added = easy;
+
+        pump(false);                       // 跑到响应头到齐
+        if (failed) return -1;
+        return status > 0 ? status : -1;
     }
 
-    std::string getHeader(const wchar_t* name) {
-        DWORD sz = 0;
-        WinHttpQueryHeaders(request, WINHTTP_QUERY_CUSTOM, name, WINHTTP_NO_OUTPUT_BUFFER, &sz,
-                            WINHTTP_NO_HEADER_INDEX);
-        if (sz == 0) return {};
-        std::wstring buf((size_t)(sz / sizeof(wchar_t)) + 2, L'\0');
-        if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_CUSTOM, name, buf.data(), &sz,
-                                 WINHTTP_NO_HEADER_INDEX))
-            return {};
-        buf.resize(wcslen(buf.c_str()));
-        return trimAscii(w2u8(buf));
+    std::string getHeader(const char* name) {
+        const std::string want = lowerAscii(name);
+        for (const auto& kv : respHeaders)
+            if (kv.first == want) return kv.second;
+        return {};
     }
 
     // 返回读到的字节数；0 = EOF；-1 = 错误。
-    int readSome(std::vector<char>& buf) {
-        DWORD got = 0;
-        if (!WinHttpReadData(request, buf.data(), (DWORD)buf.size(), &got)) return -1;
-        return (int)got;
+    int readSome(std::vector<char>& out) {
+        if (failed) return -1;
+
+        if (pending() == 0 && !eof) {
+            if (paused) {
+                curl_easy_pause(easy, CURLPAUSE_CONT);
+                paused = false;
+            }
+            pump(true);
+        }
+        if (failed) return -1;
+        if (pending() == 0) return 0;
+
+        size_t n = pending();
+        if (n > out.size()) n = out.size();
+        memcpy(out.data(), buf.data() + pos, n);
+        pos += n;
+        if (pos == buf.size()) { buf.clear(); pos = 0; }
+
+        if (paused && pending() < 256 * 1024) {
+            curl_easy_pause(easy, CURLPAUSE_CONT);
+            paused = false;
+        }
+        return (int)n;
     }
 };
 
@@ -292,14 +434,14 @@ struct Probe {
 };
 
 // GET + Range: bytes=0-0 探测：大小 + 服务端是否真的支持 Range。
-Probe probeRemote(const ParsedUrl& u,
+Probe probeRemote(const std::string& url,
                   const std::vector<std::pair<std::string, std::string>>& headers) {
     Probe p;
     HttpConn c;
-    int st = c.open(u, headers, 0, 0);
+    int st = c.open(url, headers, 0, 0);
     if (st == 206) {
         p.rangeOk = true;
-        std::string cr = c.getHeader(L"Content-Range");  // "bytes 0-0/12345"
+        std::string cr = c.getHeader("Content-Range");  // "bytes 0-0/12345"
         size_t slash = cr.find('/');
         if (slash != std::string::npos) {
             std::string tail = trimAscii(std::string_view(cr).substr(slash + 1));
@@ -308,7 +450,7 @@ Probe probeRemote(const ParsedUrl& u,
     } else if (st == 200) {
         // 明确回了 200 而不是 206 —— 服务端忽略 Range，只能单连接。
         p.rangeOk = false;
-        std::string cl = c.getHeader(L"Content-Length");
+        std::string cl = c.getHeader("Content-Length");
         if (!cl.empty()) p.total = atoll(cl.c_str());
     }
     return p;
@@ -321,7 +463,7 @@ struct PartResult {
     std::string error;
 };
 
-PartResult downloadRange(const ParsedUrl& u,
+PartResult downloadRange(const std::string& url,
                          const std::vector<std::pair<std::string, std::string>>& headers,
                          int64_t start,
                          int64_t end,
@@ -330,7 +472,7 @@ PartResult downloadRange(const ParsedUrl& u,
                          std::atomic<int64_t>* sharedDone) {
     PartResult r;
     HttpConn c;
-    int status = c.open(u, headers, start, end);
+    int status = c.open(url, headers, start, end, cancel);
     if (status != 206 && status != 200) {
         r.error = "range " + std::to_string(start) + "-" + std::to_string(end) + " status " +
                   std::to_string(status);
@@ -356,7 +498,7 @@ PartResult downloadRange(const ParsedUrl& u,
             break;
         }
         int got = c.readSome(buf);
-        if (got < 0) { r.error = "read failed"; bad = true; break; }
+        if (got < 0) { r.error = c.error.empty() ? std::string("read failed") : c.error; bad = true; break; }
         if (got == 0) break;
         int64_t w = got;
         if (written + w > expect) w = expect - written;
@@ -383,14 +525,14 @@ PartResult downloadRange(const ParsedUrl& u,
     return r;
 }
 
-bool downloadSingle(const ParsedUrl& u,
+bool downloadSingle(const std::string& url,
                     const std::vector<std::pair<std::string, std::string>>& headers,
                     const std::wstring& dest,
                     CancelFlag* cancel,
                     const std::function<void(int64_t)>& onChunk,
                     std::string& err) {
     HttpConn c;
-    int status = c.open(u, headers, -1, -1);
+    int status = c.open(url, headers, -1, -1, cancel);
     if (status != 200 && status != 206) {
         err = "http status " + std::to_string(status);
         return false;
@@ -410,7 +552,7 @@ bool downloadSingle(const ParsedUrl& u,
             break;
         }
         int got = c.readSome(buf);
-        if (got < 0) { err = "read failed"; bad = true; break; }
+        if (got < 0) { err = c.error.empty() ? std::string("read failed") : c.error; bad = true; break; }
         if (got == 0) break;
         DWORD put = 0;
         if (!WriteFile(f, buf.data(), (DWORD)got, &put, nullptr) || put != (DWORD)got) {
@@ -476,14 +618,13 @@ bool multiPartDownload(const std::string& url,
                        CancelFlag* cancel,
                        std::function<void(int64_t, int64_t, int64_t)> onTick,
                        std::string* error) {
-    ParsedUrl u;
-    if (!parseUrl(url, u)) {
+    if (!isHttpUrl(url)) {
         if (error) *error = "bad url: " + url;
         return false;
     }
     if (parts < 1) parts = 1;
 
-    Probe pr = probeRemote(u, headers);
+    Probe pr = probeRemote(url, headers);
     const int64_t total = pr.total;
 
     constexpr int64_t kMinPartBytes = 4 * 1024 * 1024;
@@ -492,7 +633,7 @@ bool multiPartDownload(const std::string& url,
         int64_t done = 0, lastT = nowMs(), lastB = 0;
         std::string err;
         bool ok = downloadSingle(
-            u, headers, destPath, cancel,
+            url, headers, destPath, cancel,
             [&](int64_t chunk) {
                 done += chunk;
                 int64_t t = nowMs();
@@ -540,7 +681,7 @@ bool multiPartDownload(const std::string& url,
         if (s > total - 1) break;
         int64_t e = (std::min)(s + chunk - 1, total - 1);
         ths.emplace_back([&, i, s, e]() {
-            results[(size_t)i] = downloadRange(u, headers, s, e, partFiles[(size_t)i], cancel, &done);
+            results[(size_t)i] = downloadRange(url, headers, s, e, partFiles[(size_t)i], cancel, &done);
             finished.fetch_add(1, std::memory_order_release);
         });
         ++spawned;
@@ -803,20 +944,8 @@ struct Downloader::Impl {
 
         // 预探总大小（进度条基准）
         int64_t total = 0;
-        if (!onlyAudio) {
-            ParsedUrl pu;
-            if (parseUrl(t->videoUrl, pu)) {
-                Probe p = probeRemote(pu, headers);
-                total += p.total;
-            }
-        }
-        if (hasAudio) {
-            ParsedUrl pu;
-            if (parseUrl(t->audioUrl, pu)) {
-                Probe p = probeRemote(pu, headers);
-                total += p.total;
-            }
-        }
+        if (!onlyAudio && isHttpUrl(t->videoUrl)) total += probeRemote(t->videoUrl, headers).total;
+        if (hasAudio && isHttpUrl(t->audioUrl)) total += probeRemote(t->audioUrl, headers).total;
         {
             std::lock_guard<std::mutex> lk(mu);
             t->progress = TaskProgress{};
@@ -895,11 +1024,31 @@ struct Downloader::Impl {
         }
         notifyState(t->id);
 
-        FFmpegInfo ff = locateFFmpeg();
-        if (!ff.found) {
-            setTerminal(t, TaskState::Failed, "ffmpeg not found");
-            return;
-        }
+        // 混流是整条链路上最耗时的纯本地阶段。析构时删掉半成品、把任务收成
+        // Canceled —— 不能让它跑完后又被标成 Done，那正是「点叉不停」的病根。
+        auto isCanceled = [&cancelFlag]() { return cancelFlag.load(std::memory_order_relaxed); };
+        auto dropPartial = [&]() {
+            DeleteFileW(oPath.c_str());
+            if (t->deleteParts) {
+                if (!vPath.empty()) DeleteFileW(vPath.c_str());
+                DeleteFileW(aPath.c_str());
+            }
+        };
+        auto endCanceled = [&]() {
+            dropPartial();
+            setTerminal(t, TaskState::Canceled, "canceled");
+        };
+
+        // ffmpeg 现在只在 mp3 转码和 remux 回退时才需要，用到再找
+        FFmpegInfo ff;
+        bool ffLocated = false;
+        auto ensureFFmpeg = [&]() -> const FFmpegInfo& {
+            if (!ffLocated) {
+                ff = locateFFmpeg();
+                ffLocated = true;
+            }
+            return ff;
+        };
 
         if (onlyAudio) {
             // 只下音频：m4s(aac) -> mp3
@@ -907,39 +1056,68 @@ struct Downloader::Impl {
                 setTerminal(t, TaskState::Failed, "audio: no audio stream");
                 return;
             }
-            std::string alog;
-            int arc = runFFmpegToMp3(ff.path, aPath, oPath, nullptr, &alog);
-            if (arc != 0) {
-                std::string msg = "ffmpeg(mp3) exit " + std::to_string(arc);
-                if (!alog.empty()) {
-                    constexpr size_t kTail = 512;
-                    msg += ": ";
-                    msg += (alog.size() > kTail) ? alog.substr(alog.size() - kTail) : alog;
+            // 先走系统自带的 Media Foundation 编码器：解码 AAC + 编码 MP3 都是
+            // Windows 组件，正常路径下一行 ffmpeg 都不用调。它只在源格式 MF
+            // 解不了的时候才让位。
+            std::string mferr;
+            if (!encodeMp3WithMF(aPath, oPath, nullptr, &mferr, isCanceled)) {
+                if (isCanceled()) { endCanceled(); return; }
+                logf("[mp3] MF 失败（%s），回退 ffmpeg", mferr.c_str());
+                if (!ensureFFmpeg().found) {
+                    setTerminal(t, TaskState::Failed, "mp3: " + mferr + "; ffmpeg not found");
+                    return;
                 }
-                setTerminal(t, TaskState::Failed, std::move(msg));
-                if (t->deleteParts) DeleteFileW(aPath.c_str());
-                return;
+                std::string alog;
+                int arc = runFFmpegToMp3(ff.path, aPath, oPath, nullptr, &alog, isCanceled);
+                if (isCanceled()) { endCanceled(); return; }
+                if (arc != 0) {
+                    std::string msg = "ffmpeg(mp3) exit " + std::to_string(arc);
+                    if (!alog.empty()) {
+                        constexpr size_t kTail = 512;
+                        msg += ": ";
+                        msg += (alog.size() > kTail) ? alog.substr(alog.size() - kTail) : alog;
+                    }
+                    setTerminal(t, TaskState::Failed, std::move(msg));
+                    if (t->deleteParts) DeleteFileW(aPath.c_str());
+                    return;
+                }
             }
         } else if (!hasAudio) {
             // 单流：直接改名，省一次转封装
+            if (isCanceled()) { endCanceled(); return; }
             if (!MoveFileExW(vPath.c_str(), oPath.c_str(), MOVEFILE_REPLACE_EXISTING)) {
                 setTerminal(t, TaskState::Failed, "rename failed: " + w2u8(oPath));
                 return;
             }
         } else {
-            std::string log;
-            int rc = runFFmpegMerge(ff.path, vPath, aPath, oPath, nullptr, &log);
-            if (rc != 0) {
-                std::string msg = "ffmpeg exit " + std::to_string(rc);
-                if (!log.empty()) {
-                    constexpr size_t kTail = 512;
-                    msg += ": ";
-                    msg += (log.size() > kTail) ? log.substr(log.size() - kTail) : log;
+            // 双流：自己做 remux（不走 ffmpeg -c copy），失败才回退
+            RemuxReport rr = remuxFragmentedMp4(vPath, aPath, oPath, nullptr, isCanceled);
+            if (!rr.ok) {
+                if (isCanceled()) { endCanceled(); return; }
+                logf("[remux] 自写 remux 失败，回退 ffmpeg：%s", rr.error.c_str());
+                DeleteFileW(oPath.c_str());
+                if (!ensureFFmpeg().found) {
+                    setTerminal(t, TaskState::Failed, "ffmpeg not found");
+                    return;
                 }
-                setTerminal(t, TaskState::Failed, std::move(msg));
-                return;
+                std::string log;
+                int rc = runFFmpegMerge(ff.path, vPath, aPath, oPath, nullptr, &log, isCanceled);
+                if (isCanceled()) { endCanceled(); return; }
+                if (rc != 0) {
+                    std::string msg = "ffmpeg exit " + std::to_string(rc);
+                    if (!log.empty()) {
+                        constexpr size_t kTail = 512;
+                        msg += ": ";
+                        msg += (log.size() > kTail) ? log.substr(log.size() - kTail) : log;
+                    }
+                    setTerminal(t, TaskState::Failed, std::move(msg));
+                    return;
+                }
             }
         }
+
+        // 成品已经写出来了，最后再确认一次取消：叉号可能刚好落在最后这几毫秒里
+        if (isCanceled()) { endCanceled(); return; }
 
         if (t->deleteParts) {
             if (!vPath.empty()) DeleteFileW(vPath.c_str());

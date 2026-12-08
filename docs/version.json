@@ -1,5 +1,5 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.2",
   "url": "https://laixinquan.github.io/bilidown-ce/download/",
-  "notes": "修复飞书公告里 bd-url 粘连下一行导致的更新链接错误"
+  "notes": "修复合集多选只加进一个任务、下载中点取消不停止两个问题"
 }

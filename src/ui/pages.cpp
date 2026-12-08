@@ -370,8 +370,10 @@ void drawPickList(PageContext& ctx, float x0, float cw, float top) {
     auto* bf = g.fmt(kFont, 14.0f, 500, 1, 1);
     g.text(L"加入待下载", nextR, bf, theme::c(0xffffff, can ? 1.0f : 0.62f));
     if (can && nh && ui.in.mouseReleased && nextR.has(ui.in.relMx, ui.in.relMy)) {
-        st.pickMode = false;
+        // 顺序不能反：enqueuePicked 靠 pickMode 判断走单选还是多选分支，
+        // 先清零会让合集多选退化成「只加第一个视频」。
         ctx.shell.enqueuePicked();
+        st.pickMode = false;
         ctx.shell.invalidate();
     }
 }

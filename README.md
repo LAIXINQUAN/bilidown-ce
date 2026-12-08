@@ -22,8 +22,8 @@ B 站视频下载器，C++23 写，界面用 Direct2D 手工画。没有 Electro
 
 | 版本 | GitHub | 蓝奏云 |
 |---|---|---|
-| 安装版 | [bilidown-1.0.1-Setup.exe](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.1/bilidown-1.0.1-Setup.exe) | [iHefA4ihbu0b](https://laiqb.lanzoum.com/iHefA4ihbu0b)（密码 `38wh`） |
-| 便携版 | [bilidown-1.0.1-portable-x64.zip](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.1/bilidown-1.0.1-portable-x64.zip) | [itdep4ihdluj](https://laiqb.lanzoum.com/itdep4ihdluj)（密码 `22ym`） |
+| 安装版 | [bilidown-1.0.2-Setup.exe](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.2/bilidown-1.0.2-Setup.exe) | [iHefA4ihbu0b](https://laiqb.lanzoum.com/iHefA4ihbu0b)（密码 `38wh`） |
+| 便携版 | [bilidown-1.0.2-portable-x64.zip](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.2/bilidown-1.0.2-portable-x64.zip) | [itdep4ihdluj](https://laiqb.lanzoum.com/itdep4ihdluj)（密码 `22ym`） |
 
 安装版落到 `%LOCALAPPDATA%\Programs\bilidown-ce`，卸载走「应用和功能」。便携版解压即用，认 exe 旁边的 `portable.txt`，配置和登录态写在同目录 `data\`，不碰 `%APPDATA%`。两个包都带了 ffmpeg，所以体积二十来 MB。
 
