@@ -42,9 +42,31 @@ constexpr int kQnList[] = { 127, 126, 125, 120, 116, 112, 80, 74, 64, 32, 16 };
 constexpr int kAudioQnList[] = { 192, 132, 64 };
 
 // ---------------------------------------------------------------- 文本工具
+// 有些字段来自 B 站接口，本身就带换行（简介、UP 主签名、合集说明）。
+// DWrite 会把 `\n` 当硬换行，一行 rect 撑不住就把下面的内容压掉，
+// 所以进 ellipsize 之前先折成单行。
+std::wstring oneLine(std::wstring_view s) {
+    std::wstring out;
+    out.reserve(s.size());
+    bool prevSpace = false;
+    for (const wchar_t ch : s) {
+        const bool ws = (ch == L'\r' || ch == L'\n' || ch == L'\t' || ch == L' ');
+        if (ws) {
+            if (!prevSpace && !out.empty()) out.push_back(L' ');
+            prevSpace = true;
+            continue;
+        }
+        prevSpace = false;
+        out.push_back(ch);
+    }
+    while (!out.empty() && out.back() == L' ') out.pop_back();
+    return out;
+}
+
 // 按像素宽度截断，超宽补省略号。f 必须已是目标字号。
-std::wstring ellipsize(Graphics& g, const std::wstring& s, IDWriteTextFormat* f, float maxW) {
-    if (s.empty() || maxW <= 1.0f) return std::wstring();
+std::wstring ellipsize(Graphics& g, const std::wstring& raw, IDWriteTextFormat* f, float maxW) {
+    if (raw.empty() || maxW <= 1.0f) return std::wstring();
+    const std::wstring s = oneLine(raw);
     if (g.textWidth(s, f) <= maxW) return s;
 
     const std::wstring tail = L"…";

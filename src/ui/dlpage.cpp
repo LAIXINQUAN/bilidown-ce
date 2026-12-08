@@ -44,8 +44,31 @@ std::wstring extrasBitName(int bit) {
 }
 
 // ---------------------------------------------------------------- 文本工具
-std::wstring ellipsize(Graphics& g, const std::wstring& s, IDWriteTextFormat* f, float maxW) {
-    if (s.empty() || maxW <= 1.0f) return std::wstring();
+// B 站简介是带换行的多行文本，制表符也不少见。卡片上每一行只给了一个 rect 的高度，
+// 换行符交给 DWrite 会硬折行、把下面的状态行压掉，所以这里先压成空格再量宽。
+// 连续空白（`\n\n`、缩进的 `\t`）折成一个空格，否则卡片上会出现一段莫名的空白。
+// 这个函数只服务于「一行内显示」的场合；要保留分行的（比如 EULA 正文）别用。
+std::wstring oneLine(std::wstring_view s) {
+    std::wstring out;
+    out.reserve(s.size());
+    bool prevSpace = false;
+    for (const wchar_t ch : s) {
+        const bool ws = (ch == L'\r' || ch == L'\n' || ch == L'\t' || ch == L' ');
+        if (ws) {
+            if (!prevSpace && !out.empty()) out.push_back(L' ');
+            prevSpace = true;
+            continue;
+        }
+        prevSpace = false;
+        out.push_back(ch);
+    }
+    while (!out.empty() && out.back() == L' ') out.pop_back();
+    return out;
+}
+
+std::wstring ellipsize(Graphics& g, const std::wstring& raw, IDWriteTextFormat* f, float maxW) {
+    if (raw.empty() || maxW <= 1.0f) return std::wstring();
+    const std::wstring s = oneLine(raw);
     if (g.textWidth(s, f) <= maxW) return s;
     const std::wstring tail = L"…";
     size_t lo = 0, hi = s.size();
