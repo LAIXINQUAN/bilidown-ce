@@ -25,7 +25,7 @@ B 站视频下载器，C++23 写，界面用 Direct2D 手工画。没有 Electro
 | 安装版 | [bilidown-1.0.2-Setup.exe](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.2/bilidown-1.0.2-Setup.exe) | [iSfg24izxxod](https://laiqb.lanzoum.com/iSfg24izxxod)（密码 `d8i8`） |
 | 便携版 | [bilidown-1.0.2-portable-x64.zip](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.2/bilidown-1.0.2-portable-x64.zip) | [i0giL4izxvda](https://laiqb.lanzoum.com/i0giL4izxvda)（密码 `c8w4`） |
 
-安装版落到 `%LOCALAPPDATA%\Programs\bilidown-ce`，卸载走「应用和功能」。便携版解压即用，认 exe 旁边的 `portable.txt`，配置和登录态写在同目录 `data\`，不碰 `%APPDATA%`。两个包都带了 ffmpeg，所以体积二十来 MB。
+安装版落到 `%LOCALAPPDATA%\Programs\bilidown-ce`，卸载走「应用和功能」。便携版解压即用，认 exe 旁边的 `portable.txt`，配置和登录态写在同目录 `data\`，不碰 `%APPDATA%`。两个包都带了 ffmpeg，所以体积二十来 MB，解压后六十五 MB 左右（其中 58 MB 是 ffmpeg.exe）。
 
 ---
 
