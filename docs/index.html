@@ -10,7 +10,9 @@
    if(t!=="dark"&&t!=="light"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}
    document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
 <meta name="theme-color" content="#fbfbfa">
-<link rel="icon" href="img/icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="img/icon-32.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preconnect" href="https://cdn.jsdmirror.com">
 <style>
   :root {
     --ink:        #16181c;
@@ -151,16 +153,8 @@
     border: 1px solid var(--line);
     border-radius: 8px;
     background: var(--card);
-  }
-  /* 截图按当前主题换图：浅色用 app.png，深色用 app-dark.png */
-  figure img.shot-dark {
-    display: none;
-  }
-  :root[data-theme="dark"] figure img.shot-light {
-    display: none;
-  }
-  :root[data-theme="dark"] figure img.shot-dark {
-    display: block;
+    /* 先占好版面再加载，图片到位不推挤下方内容 */
+    aspect-ratio: 1455 / 285;
   }
   figcaption {
     margin-top: var(--space-sm);
@@ -413,7 +407,7 @@
 
   <header>
     <div class="brand">
-      <img src="img/icon.png" alt="">
+      <img src="img/icon-78.webp" width="26" height="26" alt="">
       <span>bilidown-ce</span>
     </div>
 
@@ -438,8 +432,22 @@
   </header>
 
   <figure>
-    <img class="theme-shot shot-light" src="img/app.png" alt="bilidown-ce 待下载页：一条待下载的视频卡片，右侧是音质和画质下拉框">
-    <img class="theme-shot shot-dark" src="img/app-dark.png" alt="bilidown-ce 待下载页（深色）：一条待下载的视频卡片，右侧是音质和画质下拉框">
+    <img id="shot" src="https://cdn.jsdmirror.com/gh/LAIXINQUAN/bilidown-ce@main/docs/img/app.webp"
+         data-light="https://cdn.jsdmirror.com/gh/LAIXINQUAN/bilidown-ce@main/docs/img/app.webp" data-dark="https://cdn.jsdmirror.com/gh/LAIXINQUAN/bilidown-ce@main/docs/img/app-dark.webp"
+         data-fallback="img/app.webp" data-fallback-dark="img/app-dark.webp"
+         width="1455" height="285" decoding="async" fetchpriority="high"
+         alt="bilidown-ce 待下载页：一条待下载的视频卡片，右侧是音质和画质下拉框">
+    <script>/* 主题在 head 已定好，趁 <img> 刚发起请求就换深色版；
+       CDN 挂了就换同源那份，两者都在 data-* 里。 */
+    (function(){var s=document.getElementById('shot'); if(!s) return;
+      s.onerror=function(){
+        s.onerror=null;
+        var fb=(document.documentElement.getAttribute('data-theme')==='dark')
+          ? s.dataset.fallbackDark : s.dataset.fallback;
+        if(fb) s.src=fb;
+      };
+      if(document.documentElement.getAttribute('data-theme')==='dark'){s.src=s.dataset.dark;}
+    })();</script>
     <figcaption>解析完先进待下载，音质和画质在这一页改，改好再点开始。</figcaption>
   </figure>
 
@@ -550,11 +558,34 @@ src/ui/     d2d · 自绘控件 · 页面 · 托盘</code></pre>
       return root.getAttribute('data-theme') === 'dark';
     }
 
+    var shot = document.getElementById('shot');
+    armShot();
+
     function sync() {
       var dark = isDark();
       if (canvas) canvas.classList.toggle('active', dark);
       if (wrap) wrap.setAttribute('aria-checked', dark ? 'true' : 'false');
       if (metaColor) metaColor.setAttribute('content', dark ? '#121517' : '#fbfbfa');
+      syncShot(dark);
+    }
+
+    /* 截图只放一份，按主题换 src；CDN 不通时回落同源那份。 */
+    function armShot() {
+      if (!shot) return;
+      shot.onerror = function () {
+        shot.onerror = null;
+        var fb = isDark() ? shot.dataset.fallbackDark : shot.dataset.fallback;
+        if (fb && shot.getAttribute('src') !== fb) shot.setAttribute('src', fb);
+      };
+    }
+
+    function syncShot(dark) {
+      if (!shot) return;
+      var want = dark ? shot.dataset.dark : shot.dataset.light;
+      if (want && shot.getAttribute('src') !== want) {
+        armShot();
+        shot.setAttribute('src', want);
+      }
     }
 
     function apply(theme, remember) {
