@@ -1092,5 +1092,82 @@
       "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
       "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
     ]
+  },
+  {
+    "ts": "2026-12-10 19:00:10",
+    "commit": "e76ec42+dirty",
+    "passed": 10,
+    "total": 10,
+    "dur": 81.1,
+    "steps": [
+      {
+        "name": "构建",
+        "code": 0,
+        "dur": 53.0,
+        "log": "build\\out\\verify\\20261210-185849\\00-构建.log"
+      },
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261210-185849\\01-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261210-185849\\02-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 15.3,
+        "log": "build\\out\\verify\\20261210-185849\\03-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 3.7,
+        "log": "build\\out\\verify\\20261210-185849\\04-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 8.5,
+        "log": "build\\out\\verify\\20261210-185849\\05-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261210-185849\\06-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261210-185849\\07-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261210-185849\\08-remux 字节比对.log"
+      },
+      {
+        "name": "remux 取消",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261210-185849\\09-remux 取消.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
   }
 ]

@@ -534,8 +534,16 @@ void drawTaskCard(PageContext& ctx, const DownloadTask& t, RectF r, bool interac
         auto* xf = g.fmt(L"Segoe MDL2 Assets", 10.0f, 400, 1, 1);
         g.text(L"\uE711", xr, xf, theme::c(xh ? theme::DANGER : pal.textMuted));
         if (xh && ui.in.mouseReleased && xr.has(ui.in.relMx, ui.in.relMy)) {
-            Downloader::get().remove(t.id);
-            eraseExtras(t.id);
+            // X 语义（已拍板）：进行中/排队/暂停 = 取消任务（保留条目，可重试）；
+            // 终态（完成/失败/已取消）= 从列表移除
+            if (t.state == TaskState::Queued || t.state == TaskState::Running ||
+                t.state == TaskState::Paused || t.state == TaskState::Merging) {
+                Downloader::get().cancel(t.id);
+                ctx.st.toast(L"已取消下载，可稍后重试", 2.5);
+            } else {
+                Downloader::get().remove(t.id);
+                eraseExtras(t.id);
+            }
             ctx.shell.invalidate();
         }
     }
