@@ -25,7 +25,7 @@ rem 不给 -municode：本文件的入口是 int main()，不是 wmain。
   "%HERE%nettest.cpp" ^
   "%REPO%\src\core\http.cpp" "%REPO%\src\core\http_dl.cpp" "%REPO%\src\core\log.cpp" ^
   "%REPO%\src\core\str.cpp" "%REPO%\src\core\json.cpp" "%REPO%\src\core\md5.cpp" ^
-  "%REPO%\src\dl\ffmpeg.cpp" "%REPO%\src\dl\mp4remux.cpp" "%REPO%\src\dl\mfaudio.cpp" ^
+  "%REPO%\src\core\settings.cpp" "%REPO%\src\dl\ffmpeg.cpp" "%REPO%\src\dl\mp4remux.cpp" "%REPO%\src\dl\mfaudio.cpp" ^
   -o "%HERE%nettest.exe" ^
   -mconsole -static -static-libgcc -Wl,--stack,4194304 ^
   -lws2_32 -lcrypt32 -lbcrypt -luserenv -lole32 -ladvapi32 -luuid ^

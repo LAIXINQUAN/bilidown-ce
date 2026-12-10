@@ -1718,6 +1718,7 @@ void Shell::checkUpdate() {
             st_.updChecking = false;
             st_.updNewer = u.newerThan(BD_VERSION);
             st_.updUrl = u82ws(u.url);
+            st_.ffmpegUrl = u82ws(u.ffmpegUrl);   // 可能在飞书/version.json 里登记了直链
             if (!u.ok) {
                 st_.updTip = L"检查失败：" + u82ws(u.error.empty() ? std::string("网络错误") : u.error);
             } else if (st_.updNewer) {

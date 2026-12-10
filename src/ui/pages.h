@@ -103,6 +103,7 @@ struct AppState {
     bool updNewer = false;
     std::wstring updTip;
     std::wstring updUrl;         // 新版本发布页（GitHub release），空则不显示按钮
+    std::wstring ffmpegUrl;      // ffmpeg 下载直链（检查更新时顺带记下，可能有值）
 
     void toast(std::wstring msg, double seconds = 2.5) {
         toastText = std::move(msg);

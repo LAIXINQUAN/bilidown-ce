@@ -22,6 +22,13 @@ struct Settings {
     // 自定义更新源。留空则用内置的飞书文档 + GitHub Pages 两个源。
     // 填了这里就只认这一个地址（便于自己测），支持 JSON 或带 bd-version 标记的网页。
     std::wstring updateFeed;
+
+    // ffmpeg.exe 的显式路径。空 = 自动查找（exe 旁、resources\bin、PATH 等）。
+    // 「设置 → 附加项」里导入 ffmpeg 后自动写到这里。
+    std::wstring ffmpegPath;
+
+    // 日志文件上限（MB）。写到这么大就重命名成 .1 再开新文件；0 = 不轮转。
+    int maxLogMb = 8;
     bool telemetry         = false;  // 默认关闭（原版会静默上报）
 
     // 首次运行的许可同意。eulaVersion 与 kEulaVersion 不等就重新征求，

@@ -24,7 +24,9 @@ OUT = ROOT / 'tools' / 'verify' / 'remuxtest.exe'
 SOURCES = [
     'tools/verify/remuxtest.cpp',
     'src/dl/mp4remux.cpp',
+    'src/core/json.cpp',      # settings.cpp 依赖 JsonValue
     'src/core/log.cpp',
+    'src/core/settings.cpp',   # log.cpp 引用 Settings::get().maxLogMb，必须带
     'src/core/str.cpp',
 ]
 

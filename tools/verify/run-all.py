@@ -155,7 +155,7 @@ def build_steps(no_build):
     samples = []
 
     if not no_build:
-        steps.append(('构建', ['build.bat']))
+        steps.append(('构建', ['cmd', '/c', 'build.bat']))
 
     # 自测顺便把二维码导出来，省一次重复运行；导出失败会被自测里的
     # 「qr save png」那条抓住。
@@ -166,7 +166,7 @@ def build_steps(no_build):
     steps.append(('二维码解码',
                   [sys.executable, str(VERIFY / 'qr_cv_check.py'), str(qr_png)]))
 
-    steps.append(('编译 nettest', [str(VERIFY / 'build-nettest.bat')]))
+    steps.append(('编译 nettest', ['cmd', '/c', str(VERIFY / 'build-nettest.bat')]))
     steps.append(('网络层回归', [str(VERIFY / 'nettest.exe')]))
 
     v, a = find_samples()

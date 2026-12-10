@@ -315,6 +315,7 @@ bool fromFeishuPage(const std::string& rawBody, UpdateInfo& out) {
     }
     out.serverVersion = ver;
     out.url = valueAfterKey(text, "bd-url", false);
+    out.ffmpegUrl = valueAfterKey(text, "ffmpeg-url", false);  // 空=该源没登记，设置页用内置默认
     out.notes = oneLine(valueAfterKey(text, "bd-notes", true));
     if (out.notes.empty()) out.notes = "飞书公告：有新版本";
     out.source = "feishu";

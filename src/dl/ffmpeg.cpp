@@ -5,6 +5,7 @@
 //   * 不依赖 core/str.cpp（避免跨智能体链接顺序问题），本文件自带 UTF-8 <-> UTF-16 转换。
 //   * 不引第三方库，只用 Win32。
 #include "dl/ffmpeg.h"
+#include "core/settings.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -267,6 +268,12 @@ FFmpegInfo locateFFmpeg() {
     FFmpegInfo info;
 
     std::vector<std::wstring> cands;
+
+    // 「设置 → 附加项」里导入的显式路径最优先；失效了就继续往下找自动候选。
+    const std::wstring fromSetting = Settings::get().ffmpegPath;
+    if (!fromSetting.empty())
+        cands.push_back(fromSetting);
+
     const std::wstring dir = exeDir();
     if (!dir.empty()) {
         cands.push_back(joinPath(dir, L"bin\\ffmpeg.exe"));

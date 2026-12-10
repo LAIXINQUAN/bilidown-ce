@@ -41,6 +41,10 @@ constexpr int kQnList[] = { 127, 126, 125, 120, 116, 112, 80, 74, 64, 32, 16 };
 // 音质候选：原版 setting 页 64K / 132K / 192K
 constexpr int kAudioQnList[] = { 192, 132, 64 };
 
+// ffmpeg 下载链接：设置页「附加项」里「下载 ffmpeg」按钮打开
+constexpr wchar_t kFfmpegUrl[] =
+    L"https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
+
 // ---------------------------------------------------------------- 文本工具
 // 有些字段来自 B 站接口，本身就带换行（简介、UP 主签名、合集说明）。
 // DWrite 会把 `\n` 当硬换行，一行 rect 撑不住就把下面的内容压掉，
@@ -215,9 +219,15 @@ std::wstring dateText(int64_t sec) {
     return std::wstring(buf);
 }
 
-// ffmpeg 探测只做一次（每帧去查文件系统太浪费）
+// ffmpeg 探测只做一次（每帧去查文件系统太浪费）；
+// 导入/清除 ffmpeg 后置 s_ffmpegCacheDirty = true 强制重探。
+static bool s_ffmpegCacheDirty = true;
 const FFmpegInfo& ffmpegCached() {
-    static FFmpegInfo info = locateFFmpeg();
+    static FFmpegInfo info;
+    if (s_ffmpegCacheDirty) {
+        info = locateFFmpeg();
+        s_ffmpegCacheDirty = false;
+    }
     return info;
 }
 
@@ -232,6 +242,41 @@ bool pickFolder(std::wstring& out) {
     DWORD opts = 0;
     if (SUCCEEDED(dlg->GetOptions(&opts))) {
         dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+    }
+    if (SUCCEEDED(dlg->Show(nullptr))) {
+        IShellItem* item = nullptr;
+        if (SUCCEEDED(dlg->GetResult(&item)) && item != nullptr) {
+            PWSTR p = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &p)) && p != nullptr) {
+                out = p;
+                CoTaskMemFree(p);
+                ok = true;
+            }
+            item->Release();
+        }
+    }
+    dlg->Release();
+    return ok;
+}
+
+// 选文件（exe 过滤）：IFileOpenDialog 选单个 .exe 文件（CoInitialize 由 main 做过）
+bool pickFileExe(std::wstring& out) {
+    IFileOpenDialog* dlg = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                   IID_PPV_ARGS(&dlg));
+    if (FAILED(hr) || dlg == nullptr) return false;
+
+    bool ok = false;
+    static const COMDLG_FILTERSPEC filters[] = {
+        { L"ffmpeg 可执行文件", L"*.exe" },
+        { L"所有文件", L"*.*" },
+    };
+    dlg->SetFileTypes(2, filters);
+    dlg->SetFileName(L"ffmpeg.exe");
+    dlg->SetTitle(L"选择 ffmpeg.exe");
+    DWORD opts = 0;
+    if (SUCCEEDED(dlg->GetOptions(&opts))) {
+        dlg->SetOptions(opts | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST);
     }
     if (SUCCEEDED(dlg->Show(nullptr))) {
         IShellItem* item = nullptr;
@@ -893,6 +938,41 @@ void drawSettingPage(PageContext& ctx) {
             ctx.shell.invalidate();
         }
         y += 40.0f;
+    }
+
+    // ---------------- ffmpeg 附加项（下载/导入，供混流与 mp3 转码兜底）
+    if (y + 58.0f < formBottom) {
+        rowLabel(L"ffmpeg 附加项", y);
+        const FFmpegInfo& ffc = ffmpegCached();
+
+        // 状态行：导入的或自动找到的路径；没找到时给警告色
+        auto* ff = g.fmt(kFont, 11.5f, 400, 0, 1);
+        std::wstring ffStatus = ffc.found
+                                    ? ffc.path
+                                    : std::wstring(L"未找到，下载或导入后立即生效");
+        textFit(g, ffStatus, R(ctlX, y + 1.0f, ctlW, 20.0f), ff,
+                ffc.found ? theme::c(pal.textMuted) : theme::c(theme::WARN));
+
+        RectF dlR = R(ctlX, y + 22.0f, 96.0f, 26.0f);
+        if (smallBtn(ui, g, dlR, L"下载 ffmpeg", true)) {
+            // 检查更新时若飞书/version.json 登记了 ffmpeg 直链则用直链，否则回落内置地址
+            const wchar_t* url = !st.ffmpegUrl.empty() ? st.ffmpegUrl.c_str() : kFfmpegUrl;
+            ctx.shell.openUrl(url);
+        }
+
+        RectF imR = R(ctlX + 104.0f, y + 22.0f, 118.0f, 26.0f);
+        if (smallBtn(ui, g, imR, L"导入 ffmpeg.exe", true)) {
+            std::wstring picked;
+            if (pickFileExe(picked)) {
+                cfg.ffmpegPath = picked;
+                ctx.shell.applySettings();   // 导入后立即落盘并生效
+                st.settingsDirty = false;
+                s_ffmpegCacheDirty = true;
+                ctx.shell.invalidate();
+                st.toast(L"ffmpeg 已导入");
+            }
+        }
+        y += 58.0f;
     }
 
     // ---------------- 联网说明（重构版不发任何统计请求，这里只做明示）

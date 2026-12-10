@@ -17,6 +17,7 @@ struct UpdateInfo {
     std::string serverVersion;       // 远端版本号
     std::string notes;               // 发布说明（已压成一行）
     std::string url;                 // 发布页 / 下载页地址
+    std::string ffmpegUrl;           // ffmpeg 精简包下载直链（空=用内置默认）
     std::string source;              // 命中的源：feishu / version.json
     std::string error;               // 失败原因（全部源都失败时才有值）
     bool newerThan(const char* current) const;

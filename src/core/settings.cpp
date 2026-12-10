@@ -129,6 +129,8 @@ bool Settings::load(const std::wstring& profileDir) {
     cookie         = ws(j->get("cookie"));
     buid           = ws(j->get("buid"));
     updateFeed     = ws(j->get("updateFeed"));
+    ffmpegPath     = ws(j->get("ffmpegPath"));
+    maxLogMb       = (int)num(j->get("maxLogMb"), 8);
     telemetry      = b(j->get("telemetry"), false);
     eulaAccepted   = b(j->get("eulaAccepted"), false);
     eulaVersion    = (int)num(j->get("eulaVersion"), 0);
@@ -137,6 +139,8 @@ bool Settings::load(const std::wstring& profileDir) {
     if (maxDownCount > 8) maxDownCount = 8;
     if (connections < 1) connections = 1;
     if (connections > 32) connections = 32;
+    if (maxLogMb < 0) maxLogMb = 0;
+    if (maxLogMb > 256) maxLogMb = 256;
     logf("settings: loaded from %s", ws2u8(path_).c_str());
     return true;
 }
@@ -158,6 +162,8 @@ bool Settings::save() const {
     j->set("cookie", ws2u8(cookie));
     j->set("buid", ws2u8(buid));
     j->set("updateFeed", ws2u8(updateFeed));
+    j->set("ffmpegPath", ws2u8(ffmpegPath));
+    j->set("maxLogMb", (int64_t)maxLogMb);
     j->set("telemetry", telemetry);
     j->set("eulaAccepted", eulaAccepted);
     j->set("eulaVersion", (int64_t)eulaVersion);

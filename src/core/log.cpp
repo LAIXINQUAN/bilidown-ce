@@ -1,5 +1,6 @@
 // core/log.h 的实现：UTF-8 追加写、带毫秒时间戳、线程安全。
 #include "core/log.h"
+#include "core/settings.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -11,6 +12,7 @@ namespace {
 
 std::mutex g_logMu;
 HANDLE g_logFile = INVALID_HANDLE_VALUE;
+std::wstring g_logPath;   // 当前日志文件路径（轮转时要重命名它）
 
 // 逐级创建父目录；失败无所谓（后面 CreateFileW 会给出真实结果）。
 void ensureParentDir(const std::wstring& filePath) {
@@ -49,6 +51,7 @@ void logOpen(const std::wstring& filePath) {
     }
     if (filePath.empty()) return;
     ensureParentDir(filePath);
+    g_logPath = filePath;
     g_logFile = ::CreateFileW(filePath.c_str(), FILE_APPEND_DATA,
                               FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                               OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -108,6 +111,22 @@ void logf(const char* f, ...) {
     std::unique_lock<std::mutex> lk(g_logMu, std::try_to_lock);
     if (!lk.owns_lock()) return;
     if (g_logFile == INVALID_HANDLE_VALUE) return;   // 未 open：静默丢弃
+
+    // 日志轮转：超上限就关掉旧文件，改名 .1，重新开新文件再写。
+    const int maxMb = Settings::get().maxLogMb;
+    if (maxMb > 0 && !g_logPath.empty()) {
+        LARGE_INTEGER sz{};
+        if (::GetFileSizeEx(g_logFile, &sz) && sz.QuadPart > (int64_t)maxMb * 1024 * 1024) {
+            ::CloseHandle(g_logFile);
+            g_logFile = INVALID_HANDLE_VALUE;
+            (void)::MoveFileExW(g_logPath.c_str(), (g_logPath + L".1").c_str(),
+                                MOVEFILE_REPLACE_EXISTING);
+            g_logFile = ::CreateFileW(g_logPath.c_str(), FILE_APPEND_DATA,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                      nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        }
+    }
+
     writeAll(head, static_cast<size_t>(headLen));
     if (n > 0) writeAll(text, static_cast<size_t>(n));
     writeAll("\r\n", 2);
