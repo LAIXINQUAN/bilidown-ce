@@ -24,6 +24,7 @@ B 站视频下载器，C++23 写，界面用 Direct2D 手工画。没有 Electro
 |---|---|---|
 | 安装版 | [bilidown-1.0.2-Setup.exe](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.2/bilidown-1.0.2-Setup.exe) | [iSfg24izxxod](https://laiqb.lanzoum.com/iSfg24izxxod)（密码 `d8i8`） |
 | 便携版 | [bilidown-1.0.2-portable-x64.zip](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.2/bilidown-1.0.2-portable-x64.zip) | [i0giL4izxvda](https://laiqb.lanzoum.com/i0giL4izxvda)（密码 `c8w4`） |
+| ffmpeg 精简包（可选） | [ffmpeg-min-1.0.2.zip](https://laixinquan.github.io/bilidown-ce/ffmpeg-min-1.0.2.zip) | [iWpjW4j8ag8b](https://laiqb.lanzoum.com/iWpjW4j8ag8b)（密码 `fmp1`） |
 
 安装版落到 `%LOCALAPPDATA%\Programs\bilidown-ce`，卸载走「应用和功能」。便携版解压即用，认 exe 旁边的 `portable.txt`，配置和登录态写在同目录 `data\`，不碰 `%APPDATA%`。两个包都带了 ffmpeg，所以体积二十来 MB，解压后六十五 MB 左右（其中 58 MB 是 ffmpeg.exe）。
 
@@ -75,6 +76,8 @@ build.bat
 ffmpeg 用于混流和转 mp3。程序按这个顺序找：exe 同目录 `bin\ffmpeg.exe` → exe 同目录 `ffmpeg.exe` → exe 同目录 `resources\bin\ffmpeg.exe` → 系统 `PATH` → `%LOCALAPPDATA%\Programs\bilidown\resources\bin\ffmpeg.exe`。
 
 一个都找不到也照样能跑，只下载不混流时不受影响；真要混流了会明确报 "ffmpeg not found"，不会静默失败。
+
+不想装完整 ffmpeg 的话，上面下载表里的「ffmpeg 精简包」只有一个 `ffmpeg.exe`（1.2 MB 压缩，解压 2.7 MB），丢进 exe 同目录的 `bin\` 即可。它是按混流需求裁过的构建，只保留了 mov 解复用、mp4/mp3 复用、aac 解码、mp3 编码和重采样，足够混流和转 mp3。程序设置页「附加项」里也有「下载 ffmpeg」按钮，会优先读更新源下发的地址。
 
 ---
 

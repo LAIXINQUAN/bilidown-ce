@@ -528,10 +528,18 @@
       </span>
       <p>解压得到一个文件夹，不写注册表。配置和登录态就放在同目录的 <code>data\</code> 里，整个文件夹拷到 U 盘带走，设置跟着走。</p>
     </button>
+
+    <button class="card" type="button" role="radio" aria-checked="false" data-version="ffmpeg">
+      <span class="card-head">
+        <span class="card-name">ffmpeg 精简包</span>
+        <span class="card-size">1.2 MB · 解压后 2.7 MB</span>
+      </span>
+      <p>只有 <code>ffmpeg.exe</code>，给已经装了程序、但缺 ffmpeg 的情况用。解压后丢进 exe 同目录的 <code>bin\</code> 里，混流和转 mp3 就能用了。</p>
+    </button>
   </div>
 
   <button class="go" type="button" id="next">下一步</button>
-  <p class="hint">体积大是因为里面塞了 ffmpeg——解压后 65 MB 里有 58 MB 是它。系统要求 Windows 10 1809 起。</p>
+  <p class="hint">两个包都自带 ffmpeg，所以体积大——解压后 65 MB 里有 58 MB 是它。已经有程序、只缺 ffmpeg 的，选「ffmpeg 精简包」。系统要求 Windows 10 1809 起。</p>
 
   <footer>
     <p>MIT 许可 · 维护者 LAQB · <a href="../privacy.html">用户协议与隐私说明</a></p>
@@ -584,6 +592,12 @@
       github: 'https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.2/bilidown-1.0.2-portable-x64.zip',
       lanzou:  'https://laiqb.lanzoum.com/i0giL4izxvda',
       pass:    'c8w4'
+    },
+    ffmpeg: {
+      label: 'ffmpeg 精简包',
+      github: 'https://laixinquan.github.io/bilidown-ce/ffmpeg-min-1.0.2.zip',
+      lanzou:  'https://laiqb.lanzoum.com/iWpjW4j8ag8b',
+      pass:    'fmp1'
     }
   };
 
@@ -612,9 +626,9 @@
     }
     var v = VERSIONS[version];
     dlLink.href = v[source];
-    dlLink.textContent = source === 'github'
-      ? '从 GitHub 下载'
-      : '打开蓝奏云';
+    dlLink.textContent = source === 'lanzou'
+      ? '打开蓝奏云'
+      : (version === 'ffmpeg' ? '直接下载' : '从 GitHub 下载');
     passBox.hidden = source !== 'lanzou';
     passText.textContent = v.pass;
     copyBtn.textContent = '复制';
