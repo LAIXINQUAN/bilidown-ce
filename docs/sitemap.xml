@@ -8,9 +8,15 @@
   </url>
   <url>
     <loc>https://laixinquan.github.io/bilidown-ce/download/</loc>
-    <lastmod>2026-12-08</lastmod>
+    <lastmod>2026-12-10</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://laixinquan.github.io/bilidown-ce/download/ffmpeg/</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
   </url>
   <url>
     <loc>https://laixinquan.github.io/bilidown-ce/privacy.html</loc>

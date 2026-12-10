@@ -1,0 +1,882 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>下载 ffmpeg - bilidown-ce</title>
+<meta name="description" content="bilidown-ce 用的 ffmpeg：精简包只含混流和转 mp3 需要的部分，2.7 MB；需要别的功能就用完整版。">
+<script>/* 提前应用主题，避免首屏闪一下浅色：与 laixinquan.github.io 共用 localStorage 的 hst-theme 键，
+   同源下两个站点设置互通；没有存过值时跟随系统偏好。 */(function(){try{var t=localStorage.getItem("hst-theme");
+   if(t!=="dark"&&t!=="light"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}
+   document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+<meta name="theme-color" content="#fbfbfa">
+<link rel="icon" type="image/png" sizes="32x32" href="../../img/icon-32.png">
+<link rel="apple-touch-icon" href="../../img/apple-touch-icon.png">
+<style>
+  :root {
+    --ink:        #16181c;
+    --ink-2:      #4a4f57;
+    --ink-3:      #8b9199;
+    --line:       #e4e6e9;
+    --bg:         #fbfbfa;
+    --bg-2:       #f2f3f1;
+    --accent:     #33a06f;
+    --accent-dim: #2a8760;
+
+    --space-xs: 6px;
+    --space-sm: 12px;
+    --space-md: 20px;
+    --space-lg: 36px;
+    --space-xl: 64px;
+
+    --measure: 68ch;
+    --radius: 8px;
+  }
+
+  :root { --card: #ffffff; }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.7 -apple-system, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  }
+
+  .wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 var(--space-md);
+  }
+
+  a {
+    color: var(--ink);
+    text-decoration-color: var(--line);
+    text-underline-offset: 3px;
+  }
+  a:hover { text-decoration-color: var(--accent); }
+
+  code {
+    font-family: "Cascadia Mono", "SF Mono", Consolas, monospace;
+    font-size: .92em;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--bg-2);
+  }
+
+  /* ---------- 顶部 ---------- */
+
+  .backlink {
+    display: inline-block;
+    padding-top: var(--space-md);
+    font-size: 14px;
+    color: var(--ink-3);
+    text-decoration: none;
+  }
+  .backlink:hover { color: var(--ink); }
+  .backlink::before { content: "← "; }
+
+  header {
+    padding: var(--space-md) 0 var(--space-lg);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: var(--space-lg);
+    text-decoration: none;
+  }
+  .brand img {
+    width: 26px;
+    height: 26px;
+    display: block;
+  }
+  .brand span {
+    font-size: 15px;
+    color: var(--ink-3);
+    letter-spacing: .02em;
+  }
+  .brand:hover span { color: var(--ink-2); }
+
+  h1 {
+    margin: 0 0 var(--space-sm);
+    font-size: 32px;
+    line-height: 1.3;
+    font-weight: 650;
+    letter-spacing: -.01em;
+  }
+
+  .lede {
+    margin: 0;
+    max-width: var(--measure);
+    font-size: 16.5px;
+    color: var(--ink-2);
+  }
+
+  h2 {
+    margin: var(--space-lg) 0 var(--space-sm);
+    font-size: 19px;
+    font-weight: 650;
+  }
+
+  /* ---------- 选包 ---------- */
+
+  .pick {
+    display: grid;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+  }
+
+  .card {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 18px 20px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--card);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: border-color .12s, box-shadow .12s;
+  }
+  .card:hover { border-color: var(--ink-3); }
+  .card[aria-checked="true"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .card:focus-visible {
+    outline: 2px dashed var(--ink-3);
+    outline-offset: 2px;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .card-name {
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .card-size {
+    font-size: 13.5px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .tag {
+    font-size: 12px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    letter-spacing: .02em;
+  }
+  .card p {
+    margin: var(--space-xs) 0 0;
+    font-size: 14.5px;
+    color: var(--ink-2);
+  }
+
+  /* ---------- 主按钮 ---------- */
+
+  .go {
+    display: inline-block;
+    padding: 10px 22px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+  }
+  .go:hover { background: var(--accent-dim); }
+  .go:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .hint {
+    margin: var(--space-sm) 0 0;
+    font-size: 13.5px;
+    color: var(--ink-3);
+  }
+
+  /* ---------- 放哪儿 ---------- */
+
+  .tree {
+    margin: var(--space-sm) 0;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--card);
+    font-family: "Cascadia Mono", "SF Mono", Consolas, monospace;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ink-2);
+    white-space: pre;
+    overflow-x: auto;
+  }
+  .tree b { color: var(--ink); font-weight: 600; }
+
+  ul.plain {
+    margin: var(--space-sm) 0;
+    padding-left: 20px;
+    font-size: 15px;
+    color: var(--ink-2);
+  }
+  ul.plain li { margin-bottom: 4px; }
+
+  /* ---------- 参数表 ---------- */
+
+  .specs {
+    width: 100%;
+    border-collapse: collapse;
+    margin: var(--space-sm) 0;
+    font-size: 14px;
+  }
+  .specs th,
+  .specs td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  .specs th {
+    width: 34%;
+    color: var(--ink-3);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .specs td { color: var(--ink-2); }
+
+  /* ---------- 页脚 ---------- */
+
+  footer {
+    margin-top: var(--space-xl);
+    padding: var(--space-lg) 0 var(--space-xl);
+    border-top: 1px solid var(--line);
+    font-size: 13.5px;
+    color: var(--ink-3);
+  }
+  footer p { margin: 0 0 var(--space-xs); max-width: none; }
+  footer a { color: var(--ink-3); }
+
+  /* ---------- 弹窗 ---------- */
+
+  dialog {
+    width: min(440px, calc(100vw - 32px));
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--ink);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .18);
+  }
+  dialog::backdrop {
+    background: rgba(22, 24, 28, .45);
+  }
+  :root[data-theme="dark"] dialog::backdrop {
+    background: rgba(0, 0, 0, .62);
+  }
+
+  .dlg-body {
+    padding: 24px 24px 20px;
+  }
+
+  .dlg-title {
+    margin: 0 0 4px;
+    font-size: 19px;
+    font-weight: 600;
+  }
+  .dlg-sub {
+    margin: 0 0 var(--space-md);
+    font-size: 14px;
+    color: var(--ink-3);
+  }
+
+  .srcs {
+    display: grid;
+    gap: var(--space-xs);
+  }
+
+  .src {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--card);
+    color: inherit;
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .src:hover { border-color: var(--ink-3); }
+  .src[aria-checked="true"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  /* display:flex 会盖掉 UA 的 [hidden]{display:none}，这里显式压回去 */
+  .src[hidden] { display: none; }
+  .src:focus-visible { outline: 2px dashed var(--ink-3); outline-offset: 2px; }
+  .src em {
+    font-style: normal;
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+
+  .outcome {
+    margin-top: var(--space-md);
+    padding-top: var(--space-md);
+    border-top: 1px solid var(--line);
+  }
+  .outcome[hidden] { display: none; }
+
+  .dl {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 11px 18px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 15px;
+    text-decoration: none;
+    text-align: center;
+  }
+  .dl:hover { background: var(--accent-dim); }
+  .dl:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .pass {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: var(--space-sm);
+    font-size: 14px;
+    color: var(--ink-2);
+  }
+  .pass[hidden] { display: none; }
+  .pass b {
+    font-family: "Cascadia Mono", "SF Mono", Consolas, monospace;
+    font-size: 15px;
+    letter-spacing: .06em;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--bg-2);
+  }
+  .pass button {
+    border: 0;
+    background: none;
+    padding: 2px 4px;
+    font: inherit;
+    font-size: 13.5px;
+    color: var(--accent-dim);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .dlg-foot {
+    display: flex;
+    justify-content: flex-end;
+    padding: 14px 24px;
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+    border-radius: 0 0 12px 12px;
+  }
+  .close {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--card);
+    padding: 6px 16px;
+    font: inherit;
+    font-size: 14px;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+  .close:hover { border-color: var(--ink-3); }
+
+  @media (max-width: 560px) {
+    h1 { font-size: 26px; }
+    :root { --space-xl: 40px; --space-lg: 26px; }
+    .dlg-body { padding: 20px 18px 16px; }
+    .dlg-foot { padding: 12px 18px; }
+  }
+
+  /* ========== 明暗主题 ==========
+     开关与 laixinquan.github.io 同一个组件（太阳/月亮滑块），同一份 localStorage 键，
+     所以两个站点互相同步。这里只覆盖颜色变量，版式不动。 */
+  :root[data-theme="dark"] {
+    --ink:   #e6ebe8;
+    --ink-2: #a3aaa7;
+    --ink-3: #7a817e;
+    --line:  #272e30;
+    --bg:    #111417;
+    --bg-2:  #1b1f22;
+    --card:  #191d20;
+  }
+  :root[data-theme="dark"] { color-scheme: dark; }
+
+  /* 切主题时让颜色平滑过去；个别元素自己的 transition 仍然优先 */
+  body, .card, dialog, .src, .tree, code {
+    transition: background-color .22s ease, color .22s ease, border-color .22s ease;
+  }
+
+  .theme-fab {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .theme-switch {
+    position: relative;
+    width: 96px;
+    height: 40px;
+    border-radius: 40px;
+    overflow: hidden;
+    cursor: pointer;
+    flex: none;
+    box-shadow: inset 0 0 0 1px rgba(20, 30, 25, .10), 0 1px 2px rgba(20, 30, 25, .08);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :root[data-theme="dark"] .theme-switch {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10), 0 1px 2px rgba(0, 0, 0, .5);
+  }
+
+  .theme-switch:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  .theme-canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 220px;
+    height: 90px;
+    transform: scale(0.4364);
+    transform-origin: 0 0;
+    border-radius: 90px;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 18% 20px, #fff, #fff 6px, transparent 7px, transparent),
+      radial-gradient(circle at 35% 45px, #fff, #fff 1px, transparent 2px, transparent),
+      radial-gradient(circle at 10% 70px, #fff, #fff 2.5px, transparent 3.5px, transparent),
+      radial-gradient(circle at 25% 15px, #fff, #fff 3px, transparent 4px, transparent),
+      radial-gradient(circle at 15% 50px, #fff, #fff 1.5px, transparent 2.5px, transparent),
+      radial-gradient(circle at 30% 75px, #fff, #fff 5px, transparent 6px, transparent),
+      radial-gradient(circle at 5% 30px, #fff, #fff 0.5px, transparent 1.5px, transparent),
+      radial-gradient(circle at 25% 60px, #fff, #fff 0.5px, transparent 1.5px, transparent),
+      radial-gradient(circle at 7% 35px, #fff, #fff 0.5px, transparent 1.5px, transparent),
+      linear-gradient(90deg, #2b303e, #2b303e 50%, #5a81b4 50%, #5a81b4);
+    background-repeat: no-repeat;
+    background-size: 200% 100%;
+    background-position: 100% 0;
+    transition: background-position .5s ease;
+  }
+
+  .theme-canvas::before,
+  .theme-canvas::after {
+    content: "";
+    position: absolute;
+    transition: all .5s ease;
+  }
+
+  /* 太阳 */
+  .theme-canvas::before {
+    width: 75px;
+    height: 75px;
+    border-radius: 50%;
+    background: #e9cb50;
+    inset: 7.5px;
+    box-shadow: 0 0 5px #333, inset 2px 2px 3px #f8f4e4, inset -2px -2px 3px #665613;
+    z-index: 1;
+  }
+
+  /* 光晕与云朵 */
+  .theme-canvas::after {
+    width: 70px;
+    height: 70px;
+    inset: 10px;
+    border-radius: 50%;
+    box-shadow:
+      10px 60px 0 10px #fff, 65px 60px 0 5px #fff, 95px 70px 0 10px #fff,
+      135px 45px 0 5px #fff, 170px 35px 0 10px #fff, 195px -5px 0 10px #fff,
+      -10px 0 0 50px rgba(255, 255, 255, .2),
+      15px 0 0 50px rgba(255, 255, 255, .15),
+      40px 0 0 50px rgba(255, 255, 255, .21),
+      10px 40px 0 10px #abc1d9, 70px 35px 0 10px #abc1d9, 95px 40px 0 10px #abc1d9,
+      135px 20px 0 10px #abc1d9, 155px 15px 0 10px #abc1d9, 190px -20px 0 10px #abc1d9;
+  }
+
+  .theme-switch:hover .theme-canvas::before {
+    filter: contrast(90%) brightness(110%);
+  }
+
+  /* 夜间状态 */
+  .theme-canvas.active { background-position: 0 0; }
+
+  .theme-canvas.active::before {
+    transform: translateX(130px);
+    background:
+      radial-gradient(circle at 50% 20px, #939aa5, #939aa5 6.5px, transparent 7px, transparent),
+      radial-gradient(circle at 35% 45px, #939aa5, #939aa5 11.5px, transparent 12px, transparent),
+      radial-gradient(circle at 72% 50px, #939aa5, #939aa5 8.5px, transparent 9px, transparent),
+      radial-gradient(#cbcdda, #cbcdda);
+  }
+
+  .theme-canvas.active::after {
+    transform: translateX(130px);
+    box-shadow:
+      10px 60px 0 10px transparent, 65px 60px 0 5px transparent, 95px 70px 0 10px transparent,
+      135px 45px 0 5px transparent, 170px 35px 0 10px transparent, 195px -5px 0 10px transparent,
+      10px 0 0 50px rgba(255, 255, 255, .2),
+      -15px 0 0 50px rgba(255, 255, 255, .15),
+      -40px 0 0 50px rgba(255, 255, 255, .21),
+      10px 40px 0 10px transparent, 70px 35px 0 10px transparent, 95px 40px 0 10px transparent,
+      135px 20px 0 10px transparent, 155px 15px 0 10px transparent, 190px -20px 0 10px transparent;
+  }
+
+  @media (max-width: 560px) {
+    .theme-fab { top: 12px; right: 12px; }
+    .theme-switch { width: 84px; height: 35px; }
+    .theme-canvas { transform: scale(0.3818); }
+  }
+</style>
+</head>
+<body>
+
+<!-- 明暗主题开关 -->
+<div class="theme-fab">
+  <div class="theme-switch" role="switch" tabindex="0" aria-checked="false" aria-label="切换深色/浅色主题">
+    <div class="theme-canvas"></div>
+  </div>
+</div>
+
+
+
+<div class="wrap">
+
+  <a class="backlink" href="../">返回下载页</a>
+
+  <header>
+    <a class="brand" href="../../">
+      <img src="../../img/icon-78.webp" width="26" height="26" alt="">
+      <span>bilidown-ce</span>
+    </a>
+
+    <h1>ffmpeg</h1>
+    <p class="lede">程序下完音轨和视频轨，要有个 ffmpeg 把两轨混成一个 mp4，或者只取音轨转 mp3。装好程序但没带 ffmpeg 的，从这里补一个。</p>
+  </header>
+
+  <h2>选一个</h2>
+
+  <div class="pick" role="radiogroup" aria-label="选择 ffmpeg 版本">
+    <button class="card" type="button" role="radio" aria-checked="true" data-kind="min">
+      <span class="card-head">
+        <span class="card-name">精简包</span>
+        <span class="tag">推荐</span>
+        <span class="card-size">1.2 MB · 解压后 2.7 MB</span>
+      </span>
+      <p>只编译了混流和转 mp3 真正会走到的部分：mp4 混流、mp3 编码、aac 解码、重采样。够用，体积小，解压就一个 <code>ffmpeg.exe</code>。</p>
+    </button>
+
+    <button class="card" type="button" role="radio" aria-checked="false" data-kind="full">
+      <span class="card-head">
+        <span class="card-name">完整版</span>
+        <span class="card-size">约 80–160 MB · 解压后 300 MB 上下</span>
+      </span>
+      <p>官方完整构建，什么都能干。只有当你除了混流和转 mp3、还想拿它做别的事（转码、压制、切片段）时才需要。从下面两个站自己挑一个下。</p>
+    </button>
+  </div>
+
+  <button class="go" type="button" id="next">下一步</button>
+  <p class="hint">不知道选哪个就选精简包。精简包和安装包、便携包里自带的那份是同一个文件。</p>
+
+  <h2>放在哪儿</h2>
+
+  <p class="lede">程序按这个顺序找 ffmpeg，找到第一个能跑的就用：</p>
+
+  <div class="tree">1. <b>设置页里手填的路径</b>（「附加项 · ffmpeg 路径」）
+2. exe 同目录的 <b>bin\ffmpeg.exe</b>
+3. exe 同目录的 <b>ffmpeg.exe</b>
+4. exe 同目录的 resources\bin\ffmpeg.exe
+5. 系统 PATH 里的 ffmpeg
+6. %LOCALAPPDATA%\Programs\bilidown\resources\bin\ffmpeg.exe</div>
+
+  <p class="lede">所以最省事的办法是解压后把 <code>ffmpeg.exe</code> 丢进 exe 旁边的 <code>bin\</code> 文件夹。装完的目录长这样：</p>
+
+  <div class="tree">%LOCALAPPDATA%\Programs\bilidown-ce\
+├─ bilidown.exe
+└─ <b>bin\
+   └─ ffmpeg.exe</b></div>
+
+  <p class="lede">便携版同理，解压在哪儿就把 <code>bin\ffmpeg.exe</code> 放哪儿。不想动文件也行，在设置页「附加项」里点「下载 ffmpeg」，程序会自己下到 <code>bin\</code>；或者直接填路径，第 1 条优先级最高。</p>
+
+  <p class="hint">一个都没找到也不影响下载本身，只是要混流时会明确报 "ffmpeg not found"，不会静默失败。</p>
+
+  <h2>精简包里有什么</h2>
+
+  <table class="specs">
+    <tr><th>版本</th><td>ffmpeg 7.1</td></tr>
+    <tr><th>能做的</th><td>DASH 音视频轨混成 mp4；音轨转 mp3（走系统自带的 Media Foundation 编码器）</td></tr>
+    <tr><th>编进来的</th><td><code>mov</code> 解复用、<code>mp4</code> / <code>mp3</code> 复用、<code>aac</code> 解码、<code>mp3_mf</code> 编码、<code>aresample</code> 滤镜、<code>file</code> 协议</td></tr>
+    <tr><th>没编进来的</th><td>网络协议、ffprobe、ffplay、别的编解码器和滤镜</td></tr>
+    <tr><th>SHA-256</th><td><code>10e93b084946cac4f4ca51bac2f336760da5f91004d914b671ffd22286693c15</code>（zip）</td></tr>
+  </table>
+
+  <p class="hint">下完想核对一下：在 PowerShell 里 <code>Get-FileHash .\ffmpeg-min-1.0.2.zip -Algorithm SHA256</code>，跟上面一致就是没被动过。</p>
+
+  <footer>
+    <p>MIT 许可 · 维护者 LAQB · <a href="../../privacy.html">用户协议与隐私说明</a></p>
+    <p>与哔哩哔哩官方无关，仅供学习交流。ffmpeg 按 LGPL/GPL 各自许可分发，版权归 FFmpeg 项目。</p>
+  </footer>
+
+</div>
+
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <div class="dlg-body">
+    <h2 class="dlg-title" id="dlg-title">下载 ffmpeg 精简包</h2>
+    <p class="dlg-sub" id="dlg-sub">从哪儿下？</p>
+
+    <div class="srcs" role="radiogroup" aria-label="选择下载方式">
+      <button class="src" type="button" role="radio" aria-checked="false" data-source="direct">
+        <span>本站直链</span>
+        <em>点开就下</em>
+      </button>
+      <button class="src" type="button" role="radio" aria-checked="false" data-source="lanzou">
+        <span>蓝奏云</span>
+        <em>国内直连更快</em>
+      </button>
+      <button class="src" type="button" role="radio" aria-checked="false" data-source="gyan">
+        <span>gyan.dev</span>
+        <em>完整版 · 官方推荐构建</em>
+      </button>
+      <button class="src" type="button" role="radio" aria-checked="false" data-source="btbn">
+        <span>BtbN</span>
+        <em>完整版 · GitHub 自动构建</em>
+      </button>
+    </div>
+
+    <div class="outcome" id="outcome" hidden>
+      <a class="dl" id="dl-link" href="#" rel="noopener">下载</a>
+      <div class="pass" id="pass" hidden>
+        提取密码 <b id="pass-text"></b>
+        <button type="button" id="copy-pass">复制</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dlg-foot">
+    <button class="close" type="button" id="close">关闭</button>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  var KINDS = {
+    min:  { label: 'ffmpeg 精简包' },
+    full: { label: 'ffmpeg 完整版' }
+  };
+
+  var SOURCES = {
+    direct: {
+      label: '本站直链',
+      url:   'https://laixinquan.github.io/bilidown-ce/ffmpeg-min-1.0.2.zip',
+      kinds: ['min'],
+      text:  '直接下载'
+    },
+    lanzou: {
+      label: '蓝奏云',
+      url:   'https://laiqb.lanzoum.com/iWpjW4j8ag8b',
+      pass:  'fmp1',
+      kinds: ['min'],
+      text:  '打开蓝奏云'
+    },
+    gyan: {
+      label: 'gyan.dev',
+      url:   'https://www.gyan.dev/ffmpeg/builds/#release-builds',
+      kinds: ['full'],
+      text:  '去 gyan.dev 挑一个'
+    },
+    btbn: {
+      label: 'BtbN',
+      url:   'https://github.com/BtbN/FFmpeg-Builds/releases',
+      kinds: ['full'],
+      text:  '去 BtbN releases 挑一个'
+    }
+  };
+
+  var dlg      = document.getElementById('dlg');
+  var dlgTitle = document.getElementById('dlg-title');
+  var outcome  = document.getElementById('outcome');
+  var dlLink   = document.getElementById('dl-link');
+  var passBox  = document.getElementById('pass');
+  var passText = document.getElementById('pass-text');
+  var copyBtn  = document.getElementById('copy-pass');
+  var srcs     = Array.prototype.slice.call(document.querySelectorAll('[data-source]'));
+
+  var kind   = 'min';
+  var source = '';
+
+  function setChecked(list, picked) {
+    list.forEach(function (el) {
+      el.setAttribute('aria-checked', el === picked ? 'true' : 'false');
+    });
+  }
+
+  /* 只显示当前选的包能用的来源，别的直接藏掉，省得点了一头雾水 */
+  function syncSources() {
+    srcs.forEach(function (el) {
+      var s = SOURCES[el.dataset.source];
+      var usable = s.kinds.indexOf(kind) >= 0;
+      el.hidden = !usable;
+      if (!usable && el.getAttribute('aria-checked') === 'true') {
+        el.setAttribute('aria-checked', 'false');
+        if (source === el.dataset.source) source = '';
+      }
+    });
+  }
+
+  function renderOutcome() {
+    if (!source) {
+      outcome.hidden = true;
+      return;
+    }
+    var s = SOURCES[source];
+    dlLink.href = s.url;
+    dlLink.textContent = s.text;
+    passBox.hidden = !s.pass;
+    if (s.pass) {
+      passText.textContent = s.pass;
+      copyBtn.textContent = '复制';
+    }
+    outcome.hidden = false;
+  }
+
+  document.querySelectorAll('[data-kind]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var next = el.dataset.kind;
+      if (next === kind) return;
+      kind = next;
+      setChecked(document.querySelectorAll('[data-kind]'), el);
+      source = '';
+      setChecked(srcs, null);
+      syncSources();
+      renderOutcome();
+      if (!dlg.open) return;
+      dlgTitle.textContent = '下载 ' + KINDS[kind].label;
+    });
+  });
+
+  srcs.forEach(function (el) {
+    el.addEventListener('click', function () {
+      source = el.dataset.source;
+      setChecked(srcs, el);
+      renderOutcome();
+    });
+  });
+
+  document.getElementById('next').addEventListener('click', function () {
+    dlgTitle.textContent = '下载 ' + KINDS[kind].label;
+    document.getElementById('dlg-sub').textContent = '从哪儿下？';
+    source = '';
+    setChecked(srcs, null);
+    syncSources();
+    renderOutcome();
+    dlg.showModal();
+  });
+
+  document.getElementById('close').addEventListener('click', function () {
+    dlg.close();
+  });
+
+  copyBtn.addEventListener('click', function () {
+    var text = SOURCES[source].pass;
+    var done = function () {
+      copyBtn.textContent = '已复制';
+      setTimeout(function () { copyBtn.textContent = '复制'; }, 1600);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () {
+        copyBtn.textContent = '请手动选中';
+      });
+    } else {
+      copyBtn.textContent = '请手动选中';
+    }
+  });
+
+  syncSources();
+})();
+</script>
+
+
+<script>
+  /* 明暗主题：与 laixinquan.github.io 共用 localStorage 的 hst-theme，
+     同源下首页与文档站互相同步；另一个标签页改了，这边跟着变。 */
+  (function () {
+    var KEY = 'hst-theme';
+    var root = document.documentElement;
+    var canvas = document.querySelector('.theme-canvas');
+    var wrap = document.querySelector('.theme-switch');
+    var metaColor = document.querySelector('meta[name="theme-color"]');
+
+    function isDark() {
+      return root.getAttribute('data-theme') === 'dark';
+    }
+
+    function sync() {
+      var dark = isDark();
+      if (canvas) canvas.classList.toggle('active', dark);
+      if (wrap) wrap.setAttribute('aria-checked', dark ? 'true' : 'false');
+      if (metaColor) metaColor.setAttribute('content', dark ? '#121517' : '#fbfbfa');
+    }
+
+    function apply(theme, remember) {
+      root.setAttribute('data-theme', theme);
+      if (remember !== false) {
+        try { localStorage.setItem(KEY, theme); } catch (e) {}
+      }
+      sync();
+    }
+
+    function toggle() {
+      apply(isDark() ? 'light' : 'dark');
+    }
+
+    if (wrap) {
+      wrap.addEventListener('click', toggle);
+      wrap.addEventListener('keydown', function (e) {
+        if (e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault();
+          toggle();
+        }
+      });
+    }
+
+    window.addEventListener('storage', function (e) {
+      if (e.key === KEY && (e.newValue === 'dark' || e.newValue === 'light')) {
+        apply(e.newValue, false);
+      }
+    });
+
+    sync();
+  })();
+</script>
+</body>
+</html>

@@ -26,6 +26,8 @@ B 站视频下载器，C++23 写，界面用 Direct2D 手工画。没有 Electro
 | 便携版 | [bilidown-1.0.3-portable-x64.zip](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.3/bilidown-1.0.3-portable-x64.zip) | [iM2Yv4j8tidc](https://laiqb.lanzoum.com/iM2Yv4j8tidc)（密码 `p9k4`） |
 | ffmpeg 精简包（可选） | [ffmpeg-min-1.0.2.zip](https://laixinquan.github.io/bilidown-ce/ffmpeg-min-1.0.2.zip) | [iWpjW4j8ag8b](https://laiqb.lanzoum.com/iWpjW4j8ag8b)（密码 `fmp1`） |
 
+ffmpeg 单独说明和完整版入口在 <https://laixinquan.github.io/bilidown-ce/download/ffmpeg/>。
+
 安装版落到 `%LOCALAPPDATA%\Programs\bilidown-ce`，卸载走「应用和功能」。便携版解压即用，认 exe 旁边的 `portable.txt`，配置和登录态写在同目录 `data\`，不碰 `%APPDATA%`。两个包都带了 ffmpeg，所以体积三四 MB，解压后十 MB 左右（其中 2.7 MB 是 ffmpeg.exe）。这个 ffmpeg 是按混流和转 mp3 裁过的精简版，只支持本地文件、mp4/mp3、aac 解码，够下载用；要别的功能就自己换完整版，在设置页填路径即可。
 
 ---
