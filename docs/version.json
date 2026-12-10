@@ -1,5 +1,5 @@
 {
-  "version": "1.0.2",
+  "version": "1.0.3",
   "url": "https://laixinquan.github.io/bilidown-ce/download/",
-  "notes": "修复合集多选只加进一个任务、下载中点取消不停止两个问题"
+  "notes": "附加项 ffmpeg 换成精简版（体积从 58 MB 降到 2.7 MB），并支持在设置里自填 ffmpeg 路径；更新页能直接取精简包地址；下载列表右侧的 X 按钮在任务进行中改为取消、结束后改为移除"
 }

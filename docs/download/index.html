@@ -516,7 +516,7 @@
     <button class="card" type="button" role="radio" aria-checked="true" data-version="setup">
       <span class="card-head">
         <span class="card-name">安装版</span>
-        <span class="card-size">20.5 MB · 装完约 65.4 MB</span>
+        <span class="card-size">3.4 MB · 装完约 10.4 MB</span>
       </span>
       <p>装进 <code>%LOCALAPPDATA%\Programs\bilidown-ce</code>，开始菜单和桌面都会有快捷方式。不想要了在「应用和功能」里卸载，卸得干净。</p>
     </button>
@@ -524,7 +524,7 @@
     <button class="card" type="button" role="radio" aria-checked="false" data-version="portable">
       <span class="card-head">
         <span class="card-name">便携版</span>
-        <span class="card-size">26.8 MB · 解压后约 65.3 MB</span>
+        <span class="card-size">4.1 MB · 解压后约 9.9 MB</span>
       </span>
       <p>解压得到一个文件夹，不写注册表。配置和登录态就放在同目录的 <code>data\</code> 里，整个文件夹拷到 U 盘带走，设置跟着走。</p>
     </button>
@@ -539,7 +539,7 @@
   </div>
 
   <button class="go" type="button" id="next">下一步</button>
-  <p class="hint">两个包都自带 ffmpeg，所以体积大——解压后 65 MB 里有 58 MB 是它。已经有程序、只缺 ffmpeg 的，选「ffmpeg 精简包」。系统要求 Windows 10 1809 起。</p>
+  <p class="hint">两个包都自带 ffmpeg（按混流和转 mp3 裁过的精简版，2.7 MB），解压后一共十 MB 左右。已经有程序、只缺 ffmpeg 的，选「ffmpeg 精简包」。系统要求 Windows 10 1809 起。</p>
 
   <footer>
     <p>MIT 许可 · 维护者 LAQB · <a href="../privacy.html">用户协议与隐私说明</a></p>
@@ -583,15 +583,15 @@
   var VERSIONS = {
     setup: {
       label: '安装版',
-      github: 'https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.2/bilidown-1.0.2-Setup.exe',
-      lanzou:  'https://laiqb.lanzoum.com/iSfg24izxxod',
-      pass:    'd8i8'
+      github: 'https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.3/bilidown-1.0.3-Setup.exe',
+      lanzou:  'https://laiqb.lanzoum.com/ibOmE4j8tgxa',
+      pass:    'b3d7'
     },
     portable: {
       label: '便携版',
-      github: 'https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.2/bilidown-1.0.2-portable-x64.zip',
-      lanzou:  'https://laiqb.lanzoum.com/i0giL4izxvda',
-      pass:    'c8w4'
+      github: 'https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.3/bilidown-1.0.3-portable-x64.zip',
+      lanzou:  'https://laiqb.lanzoum.com/iM2Yv4j8tidc',
+      pass:    'p9k4'
     },
     ffmpeg: {
       label: 'ffmpeg 精简包',
