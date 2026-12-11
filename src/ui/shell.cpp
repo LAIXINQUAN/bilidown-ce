@@ -1734,6 +1734,29 @@ void Shell::checkUpdate() {
     });
 }
 
+void Shell::openFfmpegPage() {
+    // ffmpeg 下载页。这里放**页面**不放 zip 直链：让用户自己在页面上选
+    // 本站精简包（1.2MB，够混流）还是完整版（80~160MB，走 gyan.dev / BtbN）。
+    // 程序不替用户决定下哪个，也不自己下载解压。
+    //
+    // 这个值是**新装用户**点按钮时唯一会走到的地址（st_.ffmpegUrl 只有点过
+    // 「检查更新」才会被填上，由飞书更新文档里的 ffmpeg-url 标记决定）。
+    constexpr const wchar_t* kFfmpegPage =
+        L"https://laixinquan.github.io/bilidown-ce/download/ffmpeg/";
+
+    std::wstring url = st_.ffmpegUrl;
+    if (url.empty()) url = kFfmpegPage;
+    // 登记的是 http(s) 页面才认；飞书那份文档是人手维护的，填错/填成别的协议时
+    // 宁可退回内置页，也不要让 ShellExecuteW 去执行一个乱七八糟的东西。
+    const bool looksLikePage = url.rfind(L"https://", 0) == 0 || url.rfind(L"http://", 0) == 0;
+    if (!looksLikePage) {
+        logf("[ffmpeg] 登记的地址不是 http(s)，忽略：%s", ws2u8(url).c_str());
+        url = kFfmpegPage;
+    }
+    logf("[ffmpeg] 打开下载页：%s", ws2u8(url).c_str());
+    openUrl(url);
+}
+
 void Shell::openFolder(const std::wstring& path) {
     // 关键：ShellExecuteW 会同步处理消息（含 WM_PAINT），嵌套重入 render()。
     // 这时本帧的 mouseReleased 还没被 clearFrameInput 清掉，同一个点击会被

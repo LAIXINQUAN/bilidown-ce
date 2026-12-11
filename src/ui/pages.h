@@ -103,7 +103,9 @@ struct AppState {
     bool updNewer = false;
     std::wstring updTip;
     std::wstring updUrl;         // 新版本发布页（GitHub release），空则不显示按钮
-    std::wstring ffmpegUrl;      // ffmpeg 下载直链（检查更新时顺带记下，可能有值）
+    std::wstring ffmpegUrl;      // ffmpeg 下载页地址（检查更新时顺带记下，空则用内置页）
+
+    std::wstring ffmpegMsg;      // ffmpeg 那一行的提示（导入失败等原因）
 
     void toast(std::wstring msg, double seconds = 2.5) {
         toastText = std::move(msg);
@@ -154,6 +156,11 @@ void     eraseExtras(int taskId);
 
 // 关掉所有浮层（切页时调用）
 void comboClose();
+
+// 让设置页下次重探 ffmpeg：下载完成、导入外部 ffmpeg.exe 之后调用。
+// 探测结果在 pages.cpp 里缓存着（每帧查文件系统太浪费），新增/换掉 exe 后
+// 必须显式作废，否则界面还显示「未找到」。
+void ffmpegCacheInvalidate();
 
 // 关于弹窗：半透明遮罩 + 居中卡片。不依赖具体页面，画在 render() 最上层。
 void drawAboutDialog(PageContext& ctx);

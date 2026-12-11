@@ -1169,5 +1169,385 @@
       "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
       "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
     ]
+  },
+  {
+    "ts": "2026-12-10 23:46:15",
+    "commit": "731a1a8+dirty",
+    "passed": 10,
+    "total": 10,
+    "dur": 83.2,
+    "steps": [
+      {
+        "name": "构建",
+        "code": 0,
+        "dur": 53.3,
+        "log": "build\\out\\verify\\20261210-234452\\00-构建.log"
+      },
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.4,
+        "log": "build\\out\\verify\\20261210-234452\\01-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.5,
+        "log": "build\\out\\verify\\20261210-234452\\02-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 16.0,
+        "log": "build\\out\\verify\\20261210-234452\\03-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 2.9,
+        "log": "build\\out\\verify\\20261210-234452\\04-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 9.9,
+        "log": "build\\out\\verify\\20261210-234452\\05-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261210-234452\\06-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261210-234452\\07-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261210-234452\\08-remux 字节比对.log"
+      },
+      {
+        "name": "remux 取消",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261210-234452\\09-remux 取消.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-11 19:51:38",
+    "commit": "731a1a8+dirty",
+    "passed": 14,
+    "total": 14,
+    "dur": 129.7,
+    "steps": [
+      {
+        "name": "构建",
+        "code": 0,
+        "dur": 73.3,
+        "log": "build\\out\\verify\\20261211-194928\\00-构建.log"
+      },
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261211-194928\\01-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261211-194928\\02-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 19.9,
+        "log": "build\\out\\verify\\20261211-194928\\03-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 3.3,
+        "log": "build\\out\\verify\\20261211-194928\\04-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 10.7,
+        "log": "build\\out\\verify\\20261211-194928\\05-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261211-194928\\06-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261211-194928\\07-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261211-194928\\08-remux 字节比对.log"
+      },
+      {
+        "name": "remux 取消",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261211-194928\\09-remux 取消.log"
+      },
+      {
+        "name": "编译 mergetest",
+        "code": 0,
+        "dur": 10.4,
+        "log": "build\\out\\verify\\20261211-194928\\10-编译 mergetest.log"
+      },
+      {
+        "name": "混流（精简包）",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261211-194928\\11-混流（精简包）.log"
+      },
+      {
+        "name": "编译 mp3test",
+        "code": 0,
+        "dur": 9.9,
+        "log": "build\\out\\verify\\20261211-194928\\12-编译 mp3test.log"
+      },
+      {
+        "name": "转 mp3（精简包）",
+        "code": 0,
+        "dur": 1.4,
+        "log": "build\\out\\verify\\20261211-194928\\13-转 mp3（精简包）.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-11 20:25:23",
+    "commit": "731a1a8+dirty",
+    "passed": 14,
+    "total": 14,
+    "dur": 124.3,
+    "steps": [
+      {
+        "name": "构建",
+        "code": 0,
+        "dur": 70.3,
+        "log": "build\\out\\verify\\20261211-202318\\00-构建.log"
+      },
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.4,
+        "log": "build\\out\\verify\\20261211-202318\\01-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261211-202318\\02-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 19.2,
+        "log": "build\\out\\verify\\20261211-202318\\03-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 2.8,
+        "log": "build\\out\\verify\\20261211-202318\\04-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 10.3,
+        "log": "build\\out\\verify\\20261211-202318\\05-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261211-202318\\06-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261211-202318\\07-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261211-202318\\08-remux 字节比对.log"
+      },
+      {
+        "name": "remux 取消",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261211-202318\\09-remux 取消.log"
+      },
+      {
+        "name": "编译 mergetest",
+        "code": 0,
+        "dur": 9.6,
+        "log": "build\\out\\verify\\20261211-202318\\10-编译 mergetest.log"
+      },
+      {
+        "name": "混流（精简包）",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261211-202318\\11-混流（精简包）.log"
+      },
+      {
+        "name": "编译 mp3test",
+        "code": 0,
+        "dur": 9.7,
+        "log": "build\\out\\verify\\20261211-202318\\12-编译 mp3test.log"
+      },
+      {
+        "name": "转 mp3（精简包）",
+        "code": 0,
+        "dur": 1.4,
+        "log": "build\\out\\verify\\20261211-202318\\13-转 mp3（精简包）.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
+  },
+  {
+    "ts": "2026-12-11 20:48:15",
+    "commit": "731a1a8+dirty",
+    "passed": 14,
+    "total": 14,
+    "dur": 107.1,
+    "steps": [
+      {
+        "name": "构建",
+        "code": 0,
+        "dur": 57.8,
+        "log": "build\\out\\verify\\20261211-204628\\00-构建.log"
+      },
+      {
+        "name": "主程序自测",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261211-204628\\01-主程序自测.log"
+      },
+      {
+        "name": "二维码解码",
+        "code": 0,
+        "dur": 0.3,
+        "log": "build\\out\\verify\\20261211-204628\\02-二维码解码.log"
+      },
+      {
+        "name": "编译 nettest",
+        "code": 0,
+        "dur": 16.8,
+        "log": "build\\out\\verify\\20261211-204628\\03-编译 nettest.log"
+      },
+      {
+        "name": "网络层回归",
+        "code": 0,
+        "dur": 3.1,
+        "log": "build\\out\\verify\\20261211-204628\\04-网络层回归.log"
+      },
+      {
+        "name": "编译 remuxtest",
+        "code": 0,
+        "dur": 9.1,
+        "log": "build\\out\\verify\\20261211-204628\\05-编译 remuxtest.log"
+      },
+      {
+        "name": "remux 生成",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261211-204628\\06-remux 生成.log"
+      },
+      {
+        "name": "remux 结构",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261211-204628\\07-remux 结构.log"
+      },
+      {
+        "name": "remux 字节比对",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261211-204628\\08-remux 字节比对.log"
+      },
+      {
+        "name": "remux 取消",
+        "code": 0,
+        "dur": 0.0,
+        "log": "build\\out\\verify\\20261211-204628\\09-remux 取消.log"
+      },
+      {
+        "name": "编译 mergetest",
+        "code": 0,
+        "dur": 8.7,
+        "log": "build\\out\\verify\\20261211-204628\\10-编译 mergetest.log"
+      },
+      {
+        "name": "混流（精简包）",
+        "code": 0,
+        "dur": 0.1,
+        "log": "build\\out\\verify\\20261211-204628\\11-混流（精简包）.log"
+      },
+      {
+        "name": "编译 mp3test",
+        "code": 0,
+        "dur": 9.3,
+        "log": "build\\out\\verify\\20261211-204628\\12-编译 mp3test.log"
+      },
+      {
+        "name": "转 mp3（精简包）",
+        "code": 0,
+        "dur": 1.4,
+        "log": "build\\out\\verify\\20261211-204628\\13-转 mp3（精简包）.log"
+      }
+    ],
+    "regressed": [],
+    "fixed": [],
+    "failures": [],
+    "note": "",
+    "samples": [
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.m4s",
+      "E:\\lead-build\\out\\BV1GJ411x7h7-137649199.audio.m4s"
+    ]
   }
 ]

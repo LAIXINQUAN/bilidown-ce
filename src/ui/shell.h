@@ -49,6 +49,8 @@ public:
     void logout();
     void applySettings();
     void checkUpdate();                                  // 后台查 latest.yml，只提示不自动装
+    // 「下载 ffmpeg」：用浏览器打开下载页，程序不自己下（页面上让用户选精简包或完整版）
+    void openFfmpegPage();
     void openFolder(const std::wstring& path);
     void openUrl(const std::wstring& url);
     void setPage(PageId p);

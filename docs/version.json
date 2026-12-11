@@ -1,5 +1,5 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "url": "https://laixinquan.github.io/bilidown-ce/download/",
-  "notes": "附加项 ffmpeg 换成精简版（体积从 58 MB 降到 2.7 MB），并支持在设置里自填 ffmpeg 路径；更新页能直接取精简包地址；下载列表右侧的 X 按钮在任务进行中改为取消、结束后改为移除"
+  "notes": "设置页的「下载 ffmpeg」现在打开本站下载页，精简包和完整版都在页面上选，不再直接甩到 gyan.dev 的 80~160 MB 完整包。下载列表的 X 按钮语义修正：进行中是取消任务，已完成的才是移除条目。"
 }

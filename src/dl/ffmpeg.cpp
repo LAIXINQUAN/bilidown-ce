@@ -372,6 +372,9 @@ int runFFmpegMerge(const std::wstring& ffmpeg,
         if (p < 0.0) p = 0.0;
         if (p > 100.0) p = 100.0;
         // 限流：变化 < 0.5% 不回调，避免刷爆 UI。
+        // 100% 只放行一次（last >= 100 就不再发）：-progress 收尾时会连着喷
+        // 好几行 out_time，不去重的话界面上会看到 100% 闪好几次。
+        if (last >= 100.0) return;
         if (last < 0.0 || p - last >= 0.5 || p >= 100.0) {
             last = p;
             onPercent(p);
@@ -396,24 +399,37 @@ int runFFmpegMerge(const std::wstring& ffmpeg,
     auto looksUnsupported = [](std::string_view log) {
         return log.find("Unrecognized option") != std::string_view::npos ||
                log.find("Option not found") != std::string_view::npos ||
-               log.find("Invalid option") != std::string_view::npos;
+               log.find("Invalid option") != std::string_view::npos ||
+               // 自家精简包是 --disable-everything 编的，只开了 file 协议，
+               // -progress pipe:1 会报 "Failed to open progress URL" +
+               // "Protocol not found"。这不是老版本问题，是新版本"太精简"问题，
+               // 但处理办法一样：去掉 -progress 重跑。漏掉这条会让所有混流
+               // 直接失败（实测踩过）。
+               log.find("Protocol not found") != std::string_view::npos;
     };
 
     emit(0.0);
 
-    // 主路径：要求里的标准命令行（-hide_banner + -progress pipe:1 才能拿到实时进度）。
+    // 主路径：标准命令行（-hide_banner + -progress pipe:1 才有实时进度）。
+    // 精简包缺 pipe 协议时会走下面的兜底重试。
     std::wstring cmd =
         quote(ffmpeg) + L" -y -hide_banner -nostdin -loglevel warning -progress pipe:1" + body;
     std::string log;
     int rc = runProcessImpl(cmd, &log, 0, onLine, cancel);
 
-    // 兜底：PATH 里可能躺着 2013 年的老 ffmpeg，不认 -hide_banner / -progress。
-    // 去掉这两个开关重试一次，此时没有实时进度，只能 0 -> 100。
+    // 兜底：两种 ffmpeg 会走到这里，处理办法一样——去掉 -hide_banner/-progress 重跑：
+    //   1) PATH 里躺着 2013 年的老版本，不认这两个开关；
+    //   2) 自家精简包 --disable-everything 只开了 file 协议，没有 pipe，
+    //      -progress pipe:1 会报 "Protocol not found" 直接退出（这是 1.0.3 的
+    //      bug 根源：所有混流全挂，见 looksUnsupported 里的注释）。
+    // 重跑后没有实时进度，只能 0 -> 100。
     if (rc != 0 && rc != kExitCanceled && looksUnsupported(log)) {
         std::string log2;
         std::wstring cmd2 = quote(ffmpeg) + L" -y -nostdin -loglevel warning" + body;
         rc = runProcessImpl(cmd2, &log2, 0, nullptr, cancel);
-        log += "\n[retried without -hide_banner/-progress]\n";
+        // 标记统一写成 "retried without -progress"：外面（mergetest/mp3test）
+        // 就是按这个串判断降级的，文案里多塞 -hide_banner 会让子串匹配失效。
+        log += "\n[retried without -progress]\n";
         log += log2;
     }
 
@@ -465,6 +481,8 @@ int runFFmpegToMp3(const std::wstring& ffmpeg,
         if (!onPercent) return;
         if (p < 0.0) p = 0.0;
         if (p > 100.0) p = 100.0;
+        // 同 merge 那边：100% 只放行一次。
+        if (last >= 100.0) return;
         if (last < 0.0 || p - last >= 0.5 || p >= 100.0) {
             last = p;
             onPercent(p);
@@ -487,25 +505,65 @@ int runFFmpegToMp3(const std::wstring& ffmpeg,
     auto looksUnsupported = [](std::string_view log) {
         return log.find("Unrecognized option") != std::string_view::npos ||
                log.find("Option not found") != std::string_view::npos ||
-               log.find("Invalid option") != std::string_view::npos;
+               log.find("Invalid option") != std::string_view::npos ||
+               // 同 merge 那边：精简包没编 pipe 协议。
+               log.find("Protocol not found") != std::string_view::npos;
     };
 
     emit(0.0);
 
-    const std::wstring body =
+    // 编码器两档：libmp3lame（VBR -q:a 0，质量最好，但自家精简包没编进去），
+    // mp3_mf（走 MediaFoundation，精简包只带这个）。先试好的，报 Unknown encoder
+    // 再降档——比开机探测一次更难出错：用户换 ffmpeg 不用让缓存失效。
+    const std::wstring argsLame =
         L" -vn -i " + quote(audioIn) + L" -c:a libmp3lame -q:a 0 -f mp3 " + quote(outMp3);
+    const std::wstring argsMf =
+        L" -vn -i " + quote(audioIn) + L" -c:a mp3_mf -b:a 192k -f mp3 " + quote(outMp3);
 
-    std::wstring cmd =
-        quote(ffmpeg) + L" -y -hide_banner -nostdin -loglevel warning -progress pipe:1" + body;
     std::string log;
-    int rc = runProcessImpl(cmd, &log, 0, onLine, cancel);
+    // 三元里不能把 lambda 和 nullptr 混着写（类型推不出来），用空 function 当"不要进度"。
+    const std::function<void(std::string_view)> noLine{};
+    // log 只追加不清空：清掉的话前面几轮写进去的 "[retried ...]"、"[falling back ...]"
+    // 标记会被最后一次尝试洗掉，外面就再也分不清到底用了哪档编码器（踩过：
+    // 实际走的是 mp3_mf，却因为标记被抹掉而报成 libmp3lame）。
+    auto tryWith = [&](const std::wstring& body, bool withProgress) {
+        std::wstring cmd = quote(ffmpeg) + L" -y " + (withProgress ? L"-hide_banner -nostdin -loglevel warning -progress pipe:1"
+                                                                   : L"-loglevel warning")
+                                             + body;
+        std::string attempt;
+        const int rc = runProcessImpl(cmd, &attempt, 0, withProgress ? onLine : noLine, cancel);
+        log += attempt;
+        return rc;
+    };
+
+    // 缺编码器时 ffmpeg 的原文是 "Unknown encoder 'libmp3lame'" 和
+    // "Encoder not found"；两条都认，别只判断一种说法。
+    auto missingEncoder = [](std::string_view l) {
+        return l.find("Unknown encoder") != std::string_view::npos ||
+               l.find("Encoder not found") != std::string_view::npos;
+    };
+
+    // 两件事分开处理，别揉在一起：
+    //   1) 缺 pipe 协议 → 去掉 -progress 重跑（编码器不变，不能趁机降档）
+    //   2) 缺 libmp3lame → 换 mp3_mf
+    // 顺序上先修进度再降编码器：降档是有损的，能保住 libmp3lame 就保住。
+    bool withProgress = true;
+    int rc = tryWith(argsLame, withProgress);
 
     if (rc != 0 && rc != kExitCanceled && looksUnsupported(log)) {
-        std::string log2;
-        std::wstring cmd2 = quote(ffmpeg) + L" -y -nostdin -loglevel warning" + body;
-        rc = runProcessImpl(cmd2, &log2, 0, nullptr, cancel);
-        log += "\n[retried without -hide_banner/-progress]\n";
-        log += log2;
+        withProgress = false;
+        rc = tryWith(argsLame, withProgress);
+        log += "\n[retried without -progress]\n";
+    }
+
+    if (rc != 0 && rc != kExitCanceled && missingEncoder(log)) {
+        log += "\n[libmp3lame missing, falling back to mp3_mf]\n";
+        emit(0.0);
+        rc = tryWith(argsMf, withProgress);
+        if (rc != 0 && rc != kExitCanceled && looksUnsupported(log)) {
+            rc = tryWith(argsMf, false);
+            log += "\n[retried without -progress]\n";
+        }
     }
 
     if (logOut) {

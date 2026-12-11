@@ -196,6 +196,33 @@ def build_steps(no_build):
         steps.append(('remux 取消',
                       [str(VERIFY / 'remuxtest.exe'), str(v), str(a),
                        str(cancel_mp4), '--cancel', '30']))
+
+        # ffmpeg 两条路径。remux 是 m4s 直拼（容器缝合），完全不碰 ffmpeg；
+        # 而用户真正「混流」和「只取音轨」走的是 runFFmpegMerge / runFFmpegToMp3。
+        # 1.0.3 的精简包缺 pipe 协议，runFFmpegMerge 因 -progress pipe:1 解析
+        # 失败直接退出，混流全军覆没——套件里一条用例都没碰过它，所以漏了。
+        # 用随包的精简包测，因为那才是用户手上的那份。
+        bundled_ff = ROOT / 'build' / 'portable' / 'bin' / 'ffmpeg.exe'
+        if bundled_ff.exists():
+            merge_mp4 = OUT / 'merge-check.mp4'
+            if merge_mp4.exists():
+                merge_mp4.unlink()
+            steps.append(('编译 mergetest',
+                          [sys.executable, str(VERIFY / 'build-mergetest.py')]))
+            steps.append(('混流（精简包）',
+                          [str(OUT / 'mergetest.exe'), str(v), str(a),
+                           str(merge_mp4), str(bundled_ff)]))
+            mp3_out = OUT / 'mp3-check.mp3'
+            if mp3_out.exists():
+                mp3_out.unlink()
+            steps.append(('编译 mp3test',
+                          [sys.executable, str(VERIFY / 'build-mp3test.py')]))
+            steps.append(('转 mp3（精简包）',
+                          [str(OUT / 'mp3test.exe'), str(merge_mp4),
+                           str(mp3_out), str(bundled_ff)]))
+        else:
+            steps.append(('ffmpeg 路径', ['cmd', '/c',
+                          'echo [SKIP] 没有 build\\portable\\bin\\ffmpeg.exe']))
     else:
         steps.append(('remux 校验', ['cmd', '/c', 'echo [SKIP] 找不到样本分片']))
 

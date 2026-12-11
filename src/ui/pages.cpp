@@ -41,10 +41,6 @@ constexpr int kQnList[] = { 127, 126, 125, 120, 116, 112, 80, 74, 64, 32, 16 };
 // 音质候选：原版 setting 页 64K / 132K / 192K
 constexpr int kAudioQnList[] = { 192, 132, 64 };
 
-// ffmpeg 下载链接：设置页「附加项」里「下载 ffmpeg」按钮打开
-constexpr wchar_t kFfmpegUrl[] =
-    L"https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
-
 // ---------------------------------------------------------------- 文本工具
 // 有些字段来自 B 站接口，本身就带换行（简介、UP 主签名、合集说明）。
 // DWrite 会把 `\n` 当硬换行，一行 rect 撑不住就把下面的内容压掉，
@@ -575,6 +571,12 @@ void drawSearchCard(PageContext& ctx, const VideoInfo& vi, float top) {
 } // namespace
 
 // ============================================================================
+//  0) 缓存作废
+// ============================================================================
+
+void ffmpegCacheInvalidate() { s_ffmpegCacheDirty = true; }
+
+// ============================================================================
 //  1) 搜索页
 // ============================================================================
 void drawSearchPage(PageContext& ctx) {
@@ -947,17 +949,22 @@ void drawSettingPage(PageContext& ctx) {
 
         // 状态行：导入的或自动找到的路径；没找到时给警告色
         auto* ff = g.fmt(kFont, 11.5f, 400, 0, 1);
-        std::wstring ffStatus = ffc.found
-                                    ? ffc.path
-                                    : std::wstring(L"未找到，下载或导入后立即生效");
+        std::wstring ffStatus;
+        if (!st.ffmpegMsg.empty() && !ffc.found) {
+            ffStatus = st.ffmpegMsg;          // 只在还没装好时显示提示
+        } else {
+            ffStatus = ffc.found ? ffc.path : std::wstring(L"未找到，点「下载 ffmpeg」去下载页");
+        }
+        // 只在「有东西要用户处理」时才用警告色：失败提示是中性灰，
+        // 真没找到 ffmpeg 才是黄的。
+        const bool warn = ffc.found ? false : st.ffmpegMsg.empty();
         textFit(g, ffStatus, R(ctlX, y + 1.0f, ctlW, 20.0f), ff,
-                ffc.found ? theme::c(pal.textMuted) : theme::c(theme::WARN));
+                warn ? theme::c(theme::WARN) : theme::c(pal.textMuted));
 
+        // 浏览器打开下载页，程序不自己下。下载/解压交给页面，安装有「导入」按钮。
         RectF dlR = R(ctlX, y + 22.0f, 96.0f, 26.0f);
         if (smallBtn(ui, g, dlR, L"下载 ffmpeg", true)) {
-            // 检查更新时若飞书/version.json 登记了 ffmpeg 直链则用直链，否则回落内置地址
-            const wchar_t* url = !st.ffmpegUrl.empty() ? st.ffmpegUrl.c_str() : kFfmpegUrl;
-            ctx.shell.openUrl(url);
+            ctx.shell.openFfmpegPage();
         }
 
         RectF imR = R(ctlX + 104.0f, y + 22.0f, 118.0f, 26.0f);
@@ -967,11 +974,13 @@ void drawSettingPage(PageContext& ctx) {
                 cfg.ffmpegPath = picked;
                 ctx.shell.applySettings();   // 导入后立即落盘并生效
                 st.settingsDirty = false;
-                s_ffmpegCacheDirty = true;
+                ffmpegCacheInvalidate();
+                st.ffmpegMsg.clear();
                 ctx.shell.invalidate();
                 st.toast(L"ffmpeg 已导入");
             }
         }
+
         y += 58.0f;
     }
 

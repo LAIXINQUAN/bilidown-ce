@@ -8,7 +8,7 @@
   <a href="https://laixinquan.github.io/bilidown-ce/privacy.html"><img alt="web" src="https://img.shields.io/badge/web-privacy.html-0078d4"></a>
 </p>
 
-**适用版本：bilidown-ce 1.0.3** · 条款版本 1 · 最后更新 2026-12-03
+**适用版本：bilidown-ce 1.0.4** · 条款版本 1 · 最后更新 2026-12-03
 
 bilidown-ce（以下简称「本软件」）是一个开源的哔哩哔哩视频下载工具。它在你自己的电脑上运行，不提供任何在线服务，也没有服务器端的账号体系。
 
