@@ -5,6 +5,7 @@
 //   * 不依赖 core/str.cpp（避免跨智能体链接顺序问题），本文件自带 UTF-8 <-> UTF-16 转换。
 //   * 不引第三方库，只用 Win32。
 #include "dl/ffmpeg.h"
+#include "core/log.h"
 #include "core/settings.h"
 
 #include <cstdio>
@@ -297,23 +298,30 @@ FFmpegInfo locateFFmpeg() {
         }
     }
 
+    // 光看文件存在不够：PATH 上可能躺着一个同名壳（比如 python 装出来的
+    // ffmpeg.exe），存在但跑不了 -version；也可能跑得动、退出码 0，却根本
+    // 不是 ffmpeg。所以既要退出码，也要输出里真有 "ffmpeg version" 这一行。
     for (const auto& c : cands) {
-        if (fileExists(c)) {
-            info.found = true;
-            info.path = c;
-            break;
-        }
-    }
-    if (!info.found) return info;
+        if (!fileExists(c)) continue;
 
-    std::string ver;
-    int rc = runProcess(quote(info.path) + L" -version", &ver, 15000);
-    if (rc == 0 && !ver.empty()) {
+        std::string ver;
+        const int rc = runProcess(quote(c) + L" -version", &ver, 15000);
+        if (rc != 0 || ver.find("ffmpeg version") == std::string::npos) {
+            logf("ffmpeg: 跳过 %s（不是可用的 ffmpeg，rc=%d）", w2u8(c).c_str(), rc);
+            continue;
+        }
+
         size_t nl = ver.find('\n');
         std::string line = (nl == std::string::npos) ? ver : ver.substr(0, nl);
         if (!line.empty() && line.back() == '\r') line.pop_back();
+        info.found = true;
+        info.path = c;
         info.version = line;
+        logf("ffmpeg: 使用 %s（%s）", w2u8(c).c_str(), line.c_str());
+        break;
     }
+    if (!info.found)
+        logf("ffmpeg: 未找到可用 ffmpeg（候选 %d 个，全部跳过）", (int)cands.size());
     return info;
 }
 

@@ -169,6 +169,12 @@ def build_steps(no_build):
     steps.append(('编译 nettest', ['cmd', '/c', str(VERIFY / 'build-nettest.bat')]))
     steps.append(('网络层回归', [str(VERIFY / 'nettest.exe')]))
 
+    # ffmpeg 挑选逻辑：PATH 上躺着的同名壳不能被当成可用 ffmpeg。
+    # 这条是给「混流报 ffmpeg not found 或者干脆用错程序」那类问题上的锁，
+    # 现场由 locate_regression.py 自己造（假壳 / 零字节 / 真货三种）。
+    steps.append(('ffmpeg 挑选回归',
+                  [sys.executable, str(VERIFY / 'locate_regression.py')]))
+
     v, a = find_samples()
     if v and a:
         samples = [v, a]

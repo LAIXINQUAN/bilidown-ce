@@ -42,3 +42,5 @@ desktop.ini
 __pycache__/
 /tools/verify/nettest.exe
 /tools/verify/remuxtest.exe
+/tools/verify/locatetest.exe
+/tools/verify/fakeffmpeg.exe

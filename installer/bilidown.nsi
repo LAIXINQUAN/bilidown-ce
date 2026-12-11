@@ -1,4 +1,4 @@
-﻿; ============================================================
+; ============================================================
 ;  bilidown 安装程序（NSIS 3.x）
 ;  编译：makensis /DAPP_VERSION=1.0.0 bilidown.nsi
 ;  产物：dist\bilidown-<版本>-Setup.exe
@@ -158,7 +158,7 @@ SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain}     "程序本体。必需。"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecFFmpeg}   "音视频混流和转 mp3 用。不装也能下载，但下完无法合成 mp4。约 58MB。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecFFmpeg}   "音视频混流和转 mp3 用，约 2.7MB。不装也能下载和直拼 mp4，但用 ffmpeg 混流、转 mp3 会不可用（程序会提示去下载页装）。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecAutostart} "登录 Windows 后自动启动（最小化到托盘）。"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
