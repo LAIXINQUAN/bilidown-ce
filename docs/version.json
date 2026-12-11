@@ -1,5 +1,5 @@
 {
-  "version": "1.0.4",
+  "version": "1.0.5",
   "url": "https://laixinquan.github.io/bilidown-ce/download/",
-  "notes": "设置页的「下载 ffmpeg」现在打开本站下载页，精简包和完整版都在页面上选，不再直接甩到 gyan.dev 的 80~160 MB 完整包。下载列表的 X 按钮语义修正：进行中是取消任务，已完成的才是移除条目。"
+  "notes": "修掉「明明装了 ffmpeg 却说找不到」：挑选 ffmpeg 时每个候选都要真跑一次 -version，退出码非 0 或输出里没有 ffmpeg version 就跳过，不再把 PATH 上的同名壳当成可用。挑选结果现在会写进日志，混流失败时能直接看出它挑的是谁。"
 }
