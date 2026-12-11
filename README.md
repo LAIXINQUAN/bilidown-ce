@@ -22,9 +22,9 @@ B 站视频下载器，C++23 写，界面用 Direct2D 手工画。没有 Electro
 
 | 版本 | GitHub | 蓝奏云 |
 |---|---|---|
-| 安装版 | [bilidown-1.0.4-Setup.exe](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.4/bilidown-1.0.4-Setup.exe) | [ibOmE4j8tgxa](https://laiqb.lanzoum.com/ibOmE4j8tgxa)（密码 `b3d7`） |
-| 便携版 | [bilidown-1.0.4-portable-x64.zip](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.4/bilidown-1.0.4-portable-x64.zip) | [iM2Yv4j8tidc](https://laiqb.lanzoum.com/iM2Yv4j8tidc)（密码 `p9k4`） |
-| ffmpeg 精简包（可选） | [ffmpeg-min-1.0.2.zip](https://laixinquan.github.io/bilidown-ce/ffmpeg-min-1.0.2.zip) | [iWpjW4j8ag8b](https://laiqb.lanzoum.com/iWpjW4j8ag8b)（密码 `fmp1`） |
+| 安装版 | [bilidown-1.0.4-Setup.exe](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.4/bilidown-1.0.4-Setup.exe) | [i5Gi24jd40md](https://laiqb.lanzoum.com/i5Gi24jd40md)（密码 `7tj3`） |
+| 便携版 | [bilidown-1.0.4-portable-x64.zip](https://github.com/LAIXINQUAN/bilidown-ce/releases/download/v1.0.4/bilidown-1.0.4-portable-x64.zip) | [ivsMP4jd40ja](https://laiqb.lanzoum.com/ivsMP4jd40ja)（密码 `fs9o`） |
+| ffmpeg 精简包（可选） | [ffmpeg-min-1.0.2.zip](https://laixinquan.github.io/bilidown-ce/ffmpeg-min-1.0.2.zip) | [iaDEV4jd42wf](https://laiqb.lanzoum.com/iaDEV4jd42wf)（密码 `61v1`） |
 
 ffmpeg 单独说明和完整版入口在 <https://laixinquan.github.io/bilidown-ce/download/ffmpeg/>。
 
