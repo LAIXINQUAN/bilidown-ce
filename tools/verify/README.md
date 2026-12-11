@@ -22,6 +22,8 @@ tools\verify\run-all.bat --quiet      # 只打印最后几行
 | 主程序自测 | `bilidown.exe --selftest`，各核心里程碑的单元断言 |
 | 二维码解码 | **用 OpenCV 这个第三个实现去读我们自己生成的 PNG**。qrcodegen 自己编自己解只能证明算法自洽，扫得出来才算数 |
 | 编译 nettest / 网络层回归 | 真实 HTTP：范围请求、断点续传、取消、gzip、重定向、超时 |
+| ffmpeg 挑选回归 | PATH 上躺着的同名假壳不能被当成可用 ffmpeg。三种现场（假壳独占 / 零字节 / 真货在场）分别验 |
+| 编译 updatetest / 更新源解析 | **真的去读飞书那一页和 version.json**。防「公告页写着旧文案，程序里没人发现」，以及 notes 顶到 160 字节被截断 |
 | 编译 remuxtest / remux 生成 / 结构 / 字节比对 | 自写 fmp4 remux。**逐样本 SHA-256 与源分片比对**，不是「时长看着对」 |
 
 ## 几个必须守住的点
@@ -70,4 +72,6 @@ python tools/verify/mp4verify.py out.mp4                 # 容器结构
 python tools/verify/sample_compare.py v.m4s a.m4s o.mp4  # 逐样本字节比对
 python tools/verify/qr_cv_check.py qr.png                # OpenCV 解二维码
 python tools/verify/build-remuxtest.py                   # 重编 remuxtest
+python tools/verify/build-updatetest.bat                 # 重编 updatetest
+tools\verify\updatetest.exe                              # 单独看更新源解析成什么样
 ```

@@ -27,6 +27,9 @@
 | 2026-12-11 20:48:15 | `731a1a8+dirty` | ✅ 14/14 | 107.1s | — |
 | 2026-12-11 21:59:40 | `51a5650+dirty` | ✅ 14/14 | 140.4s | — |
 | 2026-12-11 22:16:27 | `51a5650+dirty` | ✅ 15/15 | 140.6s | — |
+| 2026-12-11 23:06:07 | `b0ab3eb` | ✅ 15/15 | 154.0s | — |
+| 2026-12-12 00:46:28 | `b54c8b9+dirty` | ❌ 16/17 | 114.5s | 失败：更新源解析 |
+| 2026-12-12 00:48:15 | `b54c8b9+dirty` | ✅ 16/16 | 60.4s | 🔺 已修好：更新源解析 |
 
 ## 失败详情
 
@@ -60,5 +63,23 @@ E:\bilidown-native\src/ui/shell.h:128:18: warning: private field 'lastClipCheck_
       |                  ^
 7 warnings generated.
 [BUILD FAILED]
+```
+
+### 2026-12-12 00:46:28 · `b54c8b9+dirty`
+
+**更新源解析**（exit 3，原始日志 `build\out\verify\20261212-004433\07-更新源解析.log`）
+
+```
+current      = 1.0.5
+feed         = (default: feishu -> version.json)
+ok           = 1
+source       = feishu
+serverVersion= 1.0.5
+newer        = 0
+url          = https://laixinquan.github.io/bilidown-ce/
+ffmpegUrl    = https://laixinquan.github.io/bilidown-ce/download/ffmpeg
+notes        = 要控制在一百五十来个汉字以内——程序把它压成一行时上限 160 字节，超了会被截断成半句话（回归里有一条专门查这…
+notes bytes  = 161
+[FAIL] notes 被截断了（161 字节，上限 160），页面上那段话要写短些
 ```
 

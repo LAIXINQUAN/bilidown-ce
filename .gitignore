@@ -44,3 +44,4 @@ __pycache__/
 /tools/verify/remuxtest.exe
 /tools/verify/locatetest.exe
 /tools/verify/fakeffmpeg.exe
+/tools/verify/updatetest.exe

@@ -175,6 +175,14 @@ def build_steps(no_build):
     steps.append(('ffmpeg 挑选回归',
                   [sys.executable, str(VERIFY / 'locate_regression.py')]))
 
+    # 更新源解析：真的去读飞书那一页和 version.json，把解析结果打出来。
+    # 这条是给「公告页上写着旧文案、程序里没人发现」上的锁 —— bd-notes
+    # 曾经停在 1.0.3 整整两个版本，就是因为没有任何东西真的去读过它。
+    # 需要联网；断网时它会 fail，与 nettest 同性质。
+    steps.append(('编译 updatetest',
+                  ['cmd', '/c', str(VERIFY / 'build-updatetest.bat')]))
+    steps.append(('更新源解析', [str(VERIFY / 'updatetest.exe')]))
+
     v, a = find_samples()
     if v and a:
         samples = [v, a]
