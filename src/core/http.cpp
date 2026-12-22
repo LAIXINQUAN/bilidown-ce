@@ -396,6 +396,9 @@ HttpResponse httpPerform(const HttpRequest& req) {
         if (req.insecureTls) {
             ::curl_easy_setopt(h, CURLOPT_SSL_VERIFYPEER, 0L);
             ::curl_easy_setopt(h, CURLOPT_SSL_VERIFYHOST, 0L);
+#ifdef CURLSSLOPT_NO_REVOKE
+            ::curl_easy_setopt(h, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NO_REVOKE);
+#endif
         }
         if (req.noProxy) {
             ::curl_easy_setopt(h, CURLOPT_PROXY, "");     // 空串 = 直连

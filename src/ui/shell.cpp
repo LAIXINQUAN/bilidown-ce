@@ -936,6 +936,7 @@ void Shell::startParse(const std::wstring& input) {
         }
         VideoInfo vi = link.bvid.empty() ? getVideoInfoByAid(link.aid) : getVideoInfo(link.bvid);
         int linkPage = link.page;
+        std::string linkBvid = link.bvid;
         if (vi.bvid.empty() || vi.title.empty()) {
             postUi([this] {
                 st_.parsing = false;
@@ -945,19 +946,19 @@ void Shell::startParse(const std::wstring& input) {
             });
             return;
         }
-        postUi([this, vi, linkPage] {
+        postUi([this, vi, linkPage, linkBvid] {
             st_.video = std::make_shared<VideoInfo>(vi);
             st_.parsing = false;
             if (linkPage > 0 && linkPage <= (int)vi.pages.size()) st_.selectedPage = linkPage - 1;
             st_.searchTip = L"解析成功";
-            fillPickItems(vi, linkPage);
+            fillPickItems(vi, linkPage, linkBvid);
             dirty_ = true;
         });
     });
 }
 
 // 解析成功后决定要不要进多选列表：合集 / 多分P 都算
-void Shell::fillPickItems(const VideoInfo& vi, int focusPage) {
+void Shell::fillPickItems(const VideoInfo& vi, int focusPage, const std::string& focusBvid) {
     st_.pickReset();
 
     std::vector<PickItem> items;
@@ -1008,30 +1009,34 @@ void Shell::fillPickItems(const VideoInfo& vi, int focusPage) {
     if (items.empty()) return;   // 连 cid 都没有，没得下
 
     st_.pickItems   = std::move(items);
-    st_.pickSel.assign(st_.pickItems.size(), 1);   // 默认全选
-    // 从合集/多分P 链接定位到具体一集（如 /video/BVxxx/2）：只选中那一行并滚到它
-    bool focused = false;
-    if (focusPage > 0) {
-        size_t focusIdx = SIZE_MAX;
+    st_.pickSel.assign(st_.pickItems.size(), 0);
+
+    // 默认只选中链接对应的那一集：合集按链接的 BV 号定位，分 P 按链接的 p= 定位；
+    // 都没写就是第一集。想下整个合集/全部多 P 时再自己点全选。
+    size_t focusIdx = 0;
+    if (vi.isSeason && vi.sections.size() > 1) {
+        if (!focusBvid.empty()) {
+            for (size_t i = 0; i < st_.pickItems.size(); ++i) {
+                if (st_.pickItems[i].bvid == focusBvid) { focusIdx = i; break; }
+            }
+        }
+    } else if (focusPage > 0) {
         for (size_t i = 0; i < st_.pickItems.size(); ++i) {
             if (st_.pickItems[i].page == focusPage) { focusIdx = i; break; }
         }
-        if (focusIdx != SIZE_MAX) {
-            focused = true;
-            std::fill(st_.pickSel.begin(), st_.pickSel.end(), 0);
-            st_.pickSel[focusIdx] = 1;
-            // 与 pages.cpp drawPickList 保持一致的行高常量：rowH=40 gap=6
-            const float rowH = 40.0f, gap = 6.0f, listH = 300.0f;   // 估算可视高度，滚到近顶部
-            const float rowY = static_cast<float>(focusIdx) * (rowH + gap);
-            const float maxScroll = st_.pickItems.size() * (rowH + gap) - gap - listH;
-            float target = rowY - listH * 0.35f;                    // 目标行离顶 1/3 处
-            if (target < 0.0f) target = 0.0f;
-            if (maxScroll > 0.0f && target > maxScroll) target = maxScroll;
-            st_.pickScroll = target;
-        }
     }
+    st_.pickSel[focusIdx] = 1;
+
+    // 与该行对齐滚动，保持一致的行高常量：rowH=40 gap=6（pages.cpp drawPickList）
+    const float rowH = 40.0f, gap = 6.0f, listH = 300.0f;
+    const float rowY = static_cast<float>(focusIdx) * (rowH + gap);
+    const float maxScroll = st_.pickItems.size() * (rowH + gap) - gap - listH;
+    float target = rowY - listH * 0.35f;
+    if (target < 0.0f) target = 0.0f;
+    if (maxScroll > 0.0f && target > maxScroll) target = maxScroll;
+    st_.pickScroll = target;
+
     st_.pickMode    = true;
-    if (!focused) st_.pickScroll = 0.0f;   // 默认全选时回到顶部（focus 分支已设过滚动值）
 }
 
 void Shell::startDownload(int pageIndex, int qn, int audioQn, bool audioOnly) {

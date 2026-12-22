@@ -6,6 +6,7 @@
 // 这样同一个 TU 内部就能直接调它，不用为测试改生产代码的可见性。
 // 因此编译时**不要**再把 src/dl/downloader.cpp 单列进源文件表，否则重复定义。
 #include "core/http.h"
+#include "core/json.h"
 #include "dl/downloader.h"
 
 #include "E:/bilidown-native/src/dl/downloader.cpp"
@@ -147,6 +148,56 @@ int main() {
         chk(seen.load() > 0, "cancel saw data before aborting");
         chk(!ok, "cancel aborts download");
         chk(dt < 10.0, "cancel returns promptly");
+    }
+
+    // ---------- 8) 302 重定向下载（B 站 CDN 音频，与真实故障同一路径） ----------
+    // 该视频 qn=32 的音频首地址 upos-sz-mirrorhw 会回 302 跳到 zz12.yirujs.com。
+    // 旧版下载器不跟重定向，直接把 302 当失败报 "audio: http status 302"。
+    {
+        bd::HttpResponse r = bd::httpGet(
+            "https://api.bilibili.com/x/player/playurl?bvid=BV1JnMUzkEyr&cid=30500389383"
+            "&qn=32&fnval=4048&fnver=0&fourk=1");
+        bd::JsonPtr j = bd::JsonValue::parse(r.body);
+        std::string audioUrl;
+        if (j) {
+            auto aud = j->path("data.dash.audio");
+            if (aud && aud->isArray() && !aud->items().empty()) {
+                auto first = aud->items()[0];
+                audioUrl = first->strPath("baseUrl");
+                if (audioUrl.empty()) audioUrl = first->strPath("base_url");
+            }
+        }
+        std::printf("     audioUrl=%.70s\n", audioUrl.empty() ? "(none)" : audioUrl.c_str());
+        chk(!audioUrl.empty(), "playurl gives audio url");
+
+        std::vector<std::pair<std::string, std::string>> hdrs = {
+            {"Referer", "https://www.bilibili.com"},
+            {"User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                           "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"}};
+        if (!audioUrl.empty()) {
+            auto pr = bd::probeRemote(audioUrl, hdrs);
+            std::printf("     audio probe: total=%lld rangeOk=%d\n",
+                        (long long)pr.total, pr.rangeOk ? 1 : 0);
+            chk(pr.total > 0 && pr.rangeOk, "audio probe follows 302");
+
+            const std::wstring f = outDir + L"\\audio302.m4s";
+            DeleteFileW(f.c_str());
+            std::string err;
+            bool ok = bd::multiPartDownload(audioUrl, f, hdrs, 4, nullptr,
+                [](int64_t, int64_t, int64_t) {}, &err);
+            std::printf("     audio multi: ok=%d size=%lld expected=%lld err=%s\n",
+                        ok ? 1 : 0, (long long)fileSize(f), (long long)pr.total, err.c_str());
+            chk(ok && fileSize(f) == pr.total, "audio multipart download through 302");
+
+            const std::wstring f2 = outDir + L"\\audio302_single.m4s";
+            DeleteFileW(f2.c_str());
+            std::string err2;
+            bool ok2 = bd::httpDownloadToFile(audioUrl, f2, hdrs, nullptr,
+                [](int64_t, int64_t, int64_t) {}, &err2);
+            std::printf("     audio single: ok=%d size=%lld err=%s\n",
+                        ok2 ? 1 : 0, (long long)fileSize(f2), err2.c_str());
+            chk(ok2 && fileSize(f2) == pr.total, "audio httpDownloadToFile through 302");
+        }
     }
 
     std::printf("\n%s (%d failures)\n", fail ? "NETTEST FAILED" : "NETTEST PASSED", fail);

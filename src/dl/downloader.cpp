@@ -196,6 +196,30 @@ bool isHttpUrl(const std::string& url) {
     return parseUrl(url, u);
 }
 
+constexpr int kMaxRedirects = 8;
+
+// 解析重定向 Location（相对路径也支持），与 core/http.cpp 的 resolveUrl 同一口径。
+std::string resolveRedirect(const std::string& baseUrl, const std::string& locRaw) {
+    const std::string loc = trimAscii(locRaw);
+    if (loc.empty()) return std::string();
+    if (loc.rfind("http://", 0) == 0 || loc.rfind("https://", 0) == 0) return loc;
+    ParsedUrl u;
+    if (!parseUrl(baseUrl, u)) return std::string();
+    const std::string scheme = u.https ? "https" : "http";
+    std::string authority = w2u8(u.host);
+    const uint16_t defPort = u.https ? 443 : 80;
+    if (u.port != 0 && u.port != defPort) authority += ":" + std::to_string((unsigned)u.port);
+    if (loc.rfind("//", 0) == 0) return scheme + ":" + loc;
+    if (loc[0] == '/') return scheme + "://" + authority + loc;
+
+    std::string path = w2u8(u.path);
+    const size_t q = path.find_first_of("?#");
+    if (q != std::string::npos) path.resize(q);
+    const size_t sl = path.rfind('/');
+    const std::string dir = (sl == std::string::npos) ? std::string("/") : path.substr(0, sl + 1);
+    return scheme + "://" + authority + dir + loc;
+}
+
 // ---------------------------------------------------------------- curl 流式连接
 //
 // 老实现用 WinHTTP 的「请求句柄 + WinHttpReadData 拉取」模型；libcurl 是推送式的
@@ -267,7 +291,12 @@ struct HttpConn {
                 int code = 0;
                 for (size_t i = sp + 1; i < line.size() && line[i] >= '0' && line[i] <= '9'; ++i)
                     code = code * 10 + (line[i] - '0');
-                if (code >= 100) { c->status = code; c->headerDone = true; }
+                if (code >= 100) {
+                    c->status = code;
+                    c->headerDone = true;
+                    // 每段响应（含 3xx）从头解析头：旧字段不能残留到跳转后的目标响应
+                    c->respHeaders.clear();
+                }
             }
             return n;
         }
@@ -336,7 +365,9 @@ struct HttpConn {
     }
 
     // rangeStart >= 0 时带 Range 头；成功返回 HTTP status，失败返回 -1。
-    int open(const std::string& url,
+    // 3xx 手工跟随：libcurl 自带 FOLLOWLOCATION 与拉取式 pump 不合拍（第一段响应头
+    // 到齐就返回），而 B 站 CDN 对部分音频地址会 302 跳到另一个主机。
+    int open(const std::string& rawUrl,
              const std::vector<std::pair<std::string, std::string>>& headers,
              int64_t rangeStart,
              int64_t rangeEnd,
@@ -345,52 +376,83 @@ struct HttpConn {
         std::call_once(once, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
 
         cancelFlag = cancel;
-        easy = curl_easy_init();
-        multi = curl_multi_init();
-        if (!easy || !multi) { error = "curl init failed"; return -1; }
+        std::string curUrl = rawUrl;
 
-        for (const auto& kv : headers) {
-            if (kv.first.empty()) continue;
-            curl_slist* n = curl_slist_append(hdrs, (kv.first + ": " + kv.second).c_str());
-            if (!n) { error = "add header failed"; return -1; }
-            hdrs = n;
+        for (int hop = 0; hop <= kMaxRedirects; ++hop) {
+            easy = curl_easy_init();
+            multi = curl_multi_init();
+            if (!easy || !multi) { error = "curl init failed"; return -1; }
+
+            for (const auto& kv : headers) {
+                if (kv.first.empty()) continue;
+                curl_slist* n = curl_slist_append(hdrs, (kv.first + ": " + kv.second).c_str());
+                if (!n) { error = "add header failed"; return -1; }
+                hdrs = n;
+            }
+            if (rangeStart >= 0) {
+                std::string r = "Range: bytes=" + std::to_string(rangeStart);
+                if (rangeEnd >= rangeStart) r += "-" + std::to_string(rangeEnd);
+                curl_slist* n = curl_slist_append(hdrs, r.c_str());
+                if (!n) { error = "add range failed"; return -1; }
+                hdrs = n;
+            }
+            {   // 不请求压缩：分片下载要按 Content-Length 对字节数
+                curl_slist* n = curl_slist_append(hdrs, "Accept-Encoding: identity");
+                if (!n) { error = "add accept-encoding failed"; return -1; }
+                hdrs = n;
+            }
+
+            curl_easy_setopt(easy, CURLOPT_URL, curUrl.c_str());
+            curl_easy_setopt(easy, CURLOPT_HTTPHEADER, hdrs);
+            curl_easy_setopt(easy, CURLOPT_HEADERFUNCTION, headerCb);
+            curl_easy_setopt(easy, CURLOPT_HEADERDATA, this);
+            curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, writeCb);
+            curl_easy_setopt(easy, CURLOPT_WRITEDATA, this);
+            curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
+            curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 0L);
+            curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT_MS, 30000L);
+            curl_easy_setopt(easy, CURLOPT_LOW_SPEED_LIMIT, 1L);
+            curl_easy_setopt(easy, CURLOPT_LOW_SPEED_TIME, 30L);
+            curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 0L);   // 原版不校验证书
+            curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 0L);
+#ifdef CURLSSLOPT_NO_REVOKE
+            // 离线/受限环境里 Schannel 吊销检查会直接失败（CRYPT_E_REVOCATION_OFFLINE）
+            curl_easy_setopt(easy, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NO_REVOKE);
+#endif
+            curl_easy_setopt(easy, CURLOPT_PROXY, "");
+            curl_easy_setopt(easy, CURLOPT_NOPROXY, "*");
+            curl_easy_setopt(easy, CURLOPT_ACCEPT_ENCODING, nullptr);   // 关掉自动解压
+
+            curl_multi_add_handle(multi, easy);
+            added = easy;
+
+            pump(false);                       // 跑到响应头到齐
+            if (failed) return -1;
+
+            if ((status == 301 || status == 302 || status == 303 ||
+                 status == 307 || status == 308) && hop < kMaxRedirects) {
+                const std::string loc = getHeader("location");
+                const std::string next = resolveRedirect(curUrl, loc);
+                if (!next.empty()) {
+                    close();
+                    buf.clear();
+                    pos = 0;
+                    headerDone = false;
+                    eof = false;
+                    paused = false;
+                    failed = false;
+                    error.clear();
+                    result = CURLE_OK;
+                    status = 0;
+                    respHeaders.clear();
+                    curUrl = next;
+                    continue;
+                }
+            }
+            return status > 0 ? status : -1;
         }
-        if (rangeStart >= 0) {
-            std::string r = "Range: bytes=" + std::to_string(rangeStart);
-            if (rangeEnd >= rangeStart) r += "-" + std::to_string(rangeEnd);
-            curl_slist* n = curl_slist_append(hdrs, r.c_str());
-            if (!n) { error = "add range failed"; return -1; }
-            hdrs = n;
-        }
-        {   // 不请求压缩：分片下载要按 Content-Length 对字节数
-            curl_slist* n = curl_slist_append(hdrs, "Accept-Encoding: identity");
-            if (!n) { error = "add accept-encoding failed"; return -1; }
-            hdrs = n;
-        }
-
-        curl_easy_setopt(easy, CURLOPT_URL, url.c_str());
-        curl_easy_setopt(easy, CURLOPT_HTTPHEADER, hdrs);
-        curl_easy_setopt(easy, CURLOPT_HEADERFUNCTION, headerCb);
-        curl_easy_setopt(easy, CURLOPT_HEADERDATA, this);
-        curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, writeCb);
-        curl_easy_setopt(easy, CURLOPT_WRITEDATA, this);
-        curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
-        curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 0L);
-        curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT_MS, 30000L);
-        curl_easy_setopt(easy, CURLOPT_LOW_SPEED_LIMIT, 1L);
-        curl_easy_setopt(easy, CURLOPT_LOW_SPEED_TIME, 30L);
-        curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 0L);   // 原版不校验证书
-        curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 0L);
-        curl_easy_setopt(easy, CURLOPT_PROXY, "");
-        curl_easy_setopt(easy, CURLOPT_NOPROXY, "*");
-        curl_easy_setopt(easy, CURLOPT_ACCEPT_ENCODING, nullptr);   // 关掉自动解压
-
-        curl_multi_add_handle(multi, easy);
-        added = easy;
-
-        pump(false);                       // 跑到响应头到齐
-        if (failed) return -1;
-        return status > 0 ? status : -1;
+        error = "too many redirects";
+        return -1;
     }
 
     std::string getHeader(const char* name) {

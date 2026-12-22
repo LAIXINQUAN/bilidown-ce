@@ -323,7 +323,11 @@ size_t dlHeaderCb(char* buffer, size_t size, size_t nitems, void* userdata) {
             int code = 0;
             for (size_t i = sp + 1; i < line.size() && line[i] >= '0' && line[i] <= '9'; ++i)
                 code = code * 10 + (line[i] - '0');
-            if (code >= 100) st->status = code;
+            if (code >= 100) {
+                st->status = code;
+                st->contentRange.clear();
+                st->contentLen = -1;
+            }
         }
         return n;
     }
@@ -350,6 +354,7 @@ size_t dlWriteCb(char* ptr, size_t size, size_t nmemb, void* userdata) {
     auto* st = static_cast<DlState*>(userdata);
     const size_t n = size * nmemb;
 
+    if (st->status >= 300 && st->status < 400) return n;   // 重定向响应体：读掉丢弃
     if (!st->opened) {
         if (!st->openFile()) return 0;   // fatal 已填，curl 会报 write error
     }
@@ -447,9 +452,13 @@ bool httpDownloadToFile(const std::string& url,
     ::curl_easy_setopt(h, CURLOPT_CONNECTTIMEOUT_MS, kConnectMs);
     ::curl_easy_setopt(h, CURLOPT_LOW_SPEED_LIMIT, 1L);
     ::curl_easy_setopt(h, CURLOPT_LOW_SPEED_TIME, kLowSpeedSec);
-    ::curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, 0L);
+    ::curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, 1L);
+    ::curl_easy_setopt(h, CURLOPT_MAXREDIRS, 8L);
     ::curl_easy_setopt(h, CURLOPT_SSL_VERIFYPEER, 0L);
     ::curl_easy_setopt(h, CURLOPT_SSL_VERIFYHOST, 0L);
+#ifdef CURLSSLOPT_NO_REVOKE
+    ::curl_easy_setopt(h, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NO_REVOKE);
+#endif
     ::curl_easy_setopt(h, CURLOPT_PROXY, "");
     ::curl_easy_setopt(h, CURLOPT_NOPROXY, "*");
     ::curl_easy_setopt(h, CURLOPT_BUFFERSIZE, 256L * 1024L);

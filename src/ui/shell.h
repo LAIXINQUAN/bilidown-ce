@@ -73,7 +73,7 @@ public:
 private:
     void render();
     void tick();                         // 60ms 定时推进：动画 / 二维码轮询 / 进度刷新
-    void fillPickItems(const VideoInfo& vi, int focusPage = 0);   // 解析成功后建多选条目（合集/多分P）；focusPage>0 只选中该集并滚到它
+    void fillPickItems(const VideoInfo& vi, int focusPage = 0, const std::string& focusBvid = {});   // 解析成功后建多选条目（合集/多分P）；默认只选中链接对应的那一集
     void drawTitleBar();
     void drawLeftMenu();
     void drawToast();

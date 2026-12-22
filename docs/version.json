@@ -1,5 +1,5 @@
 {
-  "version": "1.0.5",
+  "version": "1.0.6",
   "url": "https://laixinquan.github.io/bilidown-ce/download/",
-  "notes": "修掉「明明装了 ffmpeg 却说找不到」：挑选 ffmpeg 时每个候选都要真跑一次 -version，退出码非 0 或输出里没有 ffmpeg version 就跳过，不再把 PATH 上的同名壳当成可用。挑选结果现在会写进日志，混流失败时能直接看出它挑的是谁。"
+  "notes": "解析合集或多分 P 链接后，只勾选链接对应的那一集，不再默认全选；下载时遇到 302 跳转能自动跟随，不再报 http status 302。"
 }
